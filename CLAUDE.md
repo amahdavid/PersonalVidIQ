@@ -21,7 +21,6 @@ When a new decision is made with the user, add it to DECISIONS.md in the same ch
 - [x] Milestone 4: 14 MCP tools (search, channel/video lookups, analysis, outliers, comparisons, tracking, status); registered with Claude Code
 - [x] Milestone 5: `refresh_tracked` tool + `collect` command (on demand, due rules, new-upload pickup, quota budget, run log)
 - [x] Milestone 6: research features: `research_keyword`, `get_keyword_ideas`, `discover_trends`, `get_recent_uploads`, `get_video_idea_evidence` (no autocomplete, no search volume)
-
 - [x] Milestone 7: `get_video_comments`, `get_video_change_history`, `estimate_earnings`, `find_similar_channels`, `get_video_transcript`, `watch_video` (transcripts and frames through yt-dlp/ffmpeg)
 
 Update this list when a milestone lands.

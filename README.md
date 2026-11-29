@@ -111,10 +111,10 @@ Then start a new Claude session and ask it to "run get_status on personalvidiq".
 | `discover_trends` | Keywords emerging across tracked channels | 0 |
 | `get_recent_uploads` | What tracked channels uploaded recently and how it's doing | 0 |
 | `get_video_idea_evidence` | Outliers, keywords and gaps to base video ideas on | 0 (~2) |
-| `get_video_comments` | Comments for 1–10 videos, with questions flagged and top comments | 1 per page |
+| `get_video_comments` | Comments for 1–10 videos, with questions flagged and top comments | 1 per 100 comments per video, plus 1 for the video lookup |
 | `get_video_change_history` | Title, description, tag and thumbnail changes, with views/day before and after | 0 |
-| `estimate_earnings` | Earnings range from views and an RPM range (an estimate, not YouTube data) | 0–3 |
-| `find_similar_channels` | Related channels, each with the evidence for why | about 5 (+100 per opt-in search) |
+| `estimate_earnings` | Earnings range from views and an RPM range (an estimate, not YouTube data) | 0-1 (about 3 for a channel with little stored data) |
+| `find_similar_channels` | Related channels, each with the evidence for why | about 5 (+100 per keyword searched) |
 | `get_video_transcript` | A video's captions as text, in parts when long (yt-dlp) | 0 |
 | `watch_video` | 4–20 still frames from a video or a time range (yt-dlp, ffmpeg) | 0 |
 
