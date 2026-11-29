@@ -44,13 +44,14 @@ public sealed class StdioServerTests
     }
 
     [Fact]
-    public async Task Server_exposes_every_mvp_tool()
+    public async Task Server_lists_all_26_tools()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var client = await McpClient.CreateAsync(CreateTransport(), cancellationToken: ct);
 
         var names = (await client.ListToolsAsync(cancellationToken: ct)).Select(t => t.Name).Order().ToList();
 
+        Assert.Equal(26, names.Count);
         Assert.Equal(
             ["analyze_video", "compare_channels", "compare_videos", "discover_trends", "estimate_earnings", "find_outliers", "find_similar_channels", "get_channel", "get_channel_videos",
              "get_keyword_ideas", "get_recent_uploads", "get_status", "get_video", "get_video_change_history", "get_video_comments", "get_video_idea_evidence", "get_video_transcript", "list_tracked", "refresh_tracked",

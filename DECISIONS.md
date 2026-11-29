@@ -19,6 +19,7 @@ Settled 2026-11-07. The source brief is the Notion page "Personal vidIQ Alternat
 | 9 | Shorts vs long-form | **A video of 180 s or less counts as a Short** (configurable). Outlier cohorts never mix Shorts and long-form. | New. |
 | 10 | Keyword suggestions | **No YouTube autocomplete.** Keyword ideas (Milestone 6) come from the titles and tags of official search results and tracked channels, labelled with that source. | Removes the brief's autocomplete source. |
 | 11 | First channels | No list yet. The user adds channels with `track_channel` once it works. | Answers the brief's open question for now. |
+| 12 | Transcripts and video frames | **yt-dlp is allowed for these two features only** (user, 2026-11-27): "vidiq does it with no issue so all good, add them in". It reads YouTube's player data, not the official API. Everything else stays on the official API. | Brief and decision #10 ruled out scraping; this is the single exception. |
 
 ## Defaults set without asking (change any you disagree with)
 
@@ -147,6 +148,37 @@ Settled 2026-11-07. The source brief is the Notion page "Personal vidIQ Alternat
   - Confidence is medium with 3 or more channels and 5 or more scored videos, otherwise low.
 - **Video ideas**: the app returns evidence and how to use it. Claude writes the ideas and cites the evidence, which keeps the app at $0 with no LLM API.
 - **Not done**: no autocomplete (#10), no search volume, and no paid keyword provider. A paid provider is worth looking at only if the free signals prove too thin in real use (open question).
+
+## Milestone 7 notes (2026-11-27)
+
+- **Six tools** (26 in all): `get_video_comments`, `get_video_change_history`, `estimate_earnings`, `find_similar_channels`, `get_video_transcript`, `watch_video`. New quota costs: `commentThreads.list` = 1, `channelSections.list` = 1.
+- **yt-dlp and ffmpeg** (#12) run as child processes through `ArgumentList`, never a shell string. Only a validated 11-character video id reaches them, always as `https://www.youtube.com/watch?v=<id>`.
+  - Output and errors go into buffers, never stdout. ffmpeg runs with `-nostdin`, and the children's stdin is closed.
+  - Desktop launches the server with a minimal `PATH`, so the child's `PATH` gets `/opt/homebrew/bin` and the configured binaries' folders (yt-dlp needs Deno).
+  - If either program is missing or broken, only `get_video_transcript` and `watch_video` fail. `get_status` reports both. `brew upgrade yt-dlp` usually fixes a broken transcript.
+  - Each call works in its own temp folder, deleted afterwards. At startup, folders older than 1 hour are deleted and newer ones are left, because Claude Code and Desktop can each run a server.
+- **Transcript track selection**: machine translations are never used. Order: manual track in the requested language; auto-generated track in the requested language, only if it's the video's original language; any manual track; the original-language auto track.
+  - When yt-dlp doesn't report the original language, an auto track counts as original only if its key ends in `-orig`. Otherwise only manual tracks are used, and a video may report no captions.
+  - The result names the language and kind (manual or auto-generated), lists other languages, and says plainly when it isn't the requested language.
+- **Size limits**: a transcript is cut at the last whole paragraph under `Media:MaxTranscriptChars` (60,000), with `truncated` and `continueFromSeconds` so Claude can ask for the rest. Comments are cut at 600 characters each and 300 in total (`Comments:MaxTotalComments`), and the output says which videos were cut short.
+- **Transcript cache**: parsed transcripts are stored for 7 days (`Media:TranscriptCacheDays`) so repeat requests and `watch_video` skip yt-dlp. The retention purge deletes them and never keeps them past `SnapshotRetentionDays`.
+- **`watch_video`**: 4–20 frames at 640 px wide, grabbed by seeking the stream with ffmpeg. Nothing is fully downloaded unless seeking fails for every frame, in which case the lowest-quality video-only format is downloaded to the temp folder and deleted afterwards.
+  - If only some frames fail, the rest are returned with a note listing the missed timestamps.
+  - `Media:WatchTimeoutSeconds` (180) bounds the whole call.
+- **Comments**: `maxPerVideo` is 1–100 (default 40), and replies are the ones embedded in the thread (up to 5), so a page costs 1 unit. Comment counts and the video's channel come from one batched `videos.list`. Author names are left out, since Claude doesn't need them for research. A video with comments disabled is reported as unavailable while the others still return. Comments are never stored. Question flags are a heuristic, labelled as one.
+- **Change history** (`video_metadata_versions`): a version is written when the title, description hash, tags hash or thumbnail changes. Thumbnails are hashed during `refresh_tracked`, for tracked videos only, with at most 8 fetches at a time, from YouTube thumbnail hosts only, and a failure never fails the refresh.
+  - URLs are compared with the resolution variant ignored (default, mq, hq, sd, maxres, webp), so a switch of size alone isn't a thumbnail change.
+  - The hash is stored with `ThumbnailHashUrl`. A hash taken from a different URL is a new baseline, not a change, because different-size images hash differently. The first version is a baseline and isn't reported as a change.
+  - Each version has `last_confirmed_at_utc`, set whenever the video is refreshed or its thumbnail checked. Retention removes a version only when a newer one has replaced it, or when it hasn't been confirmed inside the window. Gaps are reported plainly.
+  - The tool works from stored data at no quota cost. Views/day before and after a change are low confidence when fewer than 2 snapshots sit on either side.
+- **Earnings**: default RPM is 1.00–5.00 USD per 1,000 views for long-form and 0.02–0.10 for Shorts (`Earnings`), generic and not niche-tuned. A given RPM needs both bounds and applies unblended.
+  - A video's monthly figure is lifetime views/day × 30, and views default to long-form with a note.
+  - A channel's figure uses total-views growth from its earliest and latest snapshots at least 24 h apart, blended by share of views (not video count) between Shorts and long-form, and says which mix it used. Videos of unknown format are left out and the note says so.
+  - Every result says not all views are monetised, the channel may not be in the Partner Programme, RPM varies by audience country and niche, and it isn't YouTube revenue data.
+- **Similar channels**: signals are featured channels, cached-search co-occurrence, stored keyword overlap and an opt-in keyword search (`searchKeywords` 0–2, 100 units each).
+  - Keywords are the target's top 10 terms over its latest 50 uploads, counting only terms used by at least 2 of its videos. Fewer than 3 such terms skips the keyword signal, with a note.
+  - A candidate needs 3 shared keywords. The tool's own cached keyword searches don't count as cached-search co-occurrence.
+  - The description says "About 5 quota units", the real cost with the featured-channels call, the final `channels.list` and the target lookups.
 
 ## Out of scope: ChatGPT and remote access
 

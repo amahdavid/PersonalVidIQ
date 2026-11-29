@@ -22,6 +22,8 @@ When a new decision is made with the user, add it to DECISIONS.md in the same ch
 - [x] Milestone 5: `refresh_tracked` tool + `collect` command (on demand, due rules, new-upload pickup, quota budget, run log)
 - [x] Milestone 6: research features: `research_keyword`, `get_keyword_ideas`, `discover_trends`, `get_recent_uploads`, `get_video_idea_evidence` (no autocomplete, no search volume)
 
+- [x] Milestone 7: `get_video_comments`, `get_video_change_history`, `estimate_earnings`, `find_similar_channels`, `get_video_transcript`, `watch_video` (transcripts and frames through yt-dlp/ffmpeg)
+
 Update this list when a milestone lands.
 
 ## Commands
@@ -45,15 +47,15 @@ Integration tests need local Postgres (`brew services start postgresql@17`) and 
 - **stdout belongs to the MCP protocol.** Never `Console.WriteLine` in the `mcp` path. Logs go to stderr only.
 - **30-day limit:** YouTube API Developer Policies III.E.4 say non-authorized statistics (views, likes, subscribers) may not be stored for more than 30 days. Snapshots get purged, and `SnapshotRetentionDays` is capped at 30. Don't add long-term history.
 - **Label every metric** with `MetricSource`: YouTube API, calculated by PersonalVidIQ, third-party estimate, or unavailable. Calculated numbers must say they're not YouTube metrics (policy III.E.4.h). Never invent search volume, CTR, impressions, retention or history that wasn't collected.
-- **Quota:** `search.list` costs 100 units, while `videos.list`, `channels.list` and `playlistItems.list` cost 1. Channel videos come from the uploads playlist, never search. Batch video IDs 50 at a time. Search has a daily cap and a 24 h cache.
+- **Quota:** `search.list` costs 100 units, while `videos.list`, `channels.list`, `playlistItems.list`, `commentThreads.list` and `channelSections.list` cost 1. Channel videos come from the uploads playlist, never search. Batch video IDs 50 at a time. Search has a daily cap and a 24 h cache.
 - **Shorts are 180 s or less** (configurable). Never mix Shorts and long-form in one outlier cohort.
-- **No scraping** and no undocumented endpoints. That includes YouTube autocomplete.
+- **No scraping** and no undocumented endpoints, including YouTube autocomplete. The one exception is yt-dlp for transcripts and video frames only (`get_video_transcript`, `watch_video`), by the user's decision on 2026-11-27 (DECISIONS.md #12). Everything else uses the official API.
 - **$0/month.** No paid APIs or services, and no OpenAI or Anthropic API calls from the app. Ask before adding any dependency that costs money, and before installing software.
 - **Keep secrets out of the repo.** The API key lives in .NET user secrets (`YouTube:ApiKey`). Never log keys or connection strings.
 
 ## MCP tools
 
-`get_status`, `search_youtube`, `get_channel`, `get_channel_videos`, `get_video`, `analyze_video`, `compare_videos`, `compare_channels`, `find_outliers`, `track_channel`, `untrack_channel`, `track_video`, `untrack_video`, `list_tracked`, `refresh_tracked`, `research_keyword`, `get_keyword_ideas`, `discover_trends`, `get_recent_uploads`, `get_video_idea_evidence`, `get_video_comments`, `get_video_change_history`, `estimate_earnings`, `find_similar_channels`.
+`get_status`, `search_youtube`, `get_channel`, `get_channel_videos`, `get_video`, `analyze_video`, `compare_videos`, `compare_channels`, `find_outliers`, `track_channel`, `untrack_channel`, `track_video`, `untrack_video`, `list_tracked`, `refresh_tracked`, `research_keyword`, `get_keyword_ideas`, `discover_trends`, `get_recent_uploads`, `get_video_idea_evidence`, `get_video_comments`, `get_video_change_history`, `estimate_earnings`, `find_similar_channels`, `get_video_transcript`, `watch_video`.
 
 - **Tool classes** (`src/PersonalVidIQ.Mcp/Tools`) only parse parameters and call a service through `ToolGuard.Run`, which turns `YouTubeApiException` into a readable `McpException`.
 - **Enums** serialize as snake_case strings.
@@ -75,6 +77,7 @@ The layers are Domain → Application → Infrastructure, with Mcp and Host on t
 ## Environment
 
 - macOS, Apple silicon, with .NET 10 SDK and PostgreSQL 17 from Homebrew. Docker isn't installed and isn't used.
+- `yt-dlp`, `ffmpeg` and Deno (yt-dlp needs it for YouTube) are installed with Homebrew in `/opt/homebrew/bin`. They're used only by `get_video_transcript` and `watch_video`, and the paths are configurable under `Media`. If transcripts break, run `brew upgrade yt-dlp`. The live media test runs only with `PERSONALVIDIQ_LIVE_MEDIA=1`.
 - Registered with Claude Code at user scope (`claude mcp get personalvidiq`) and with Claude Desktop chats (`~/Library/Application Support/Claude/claude_desktop_config.json`). Both run the published copy: `/opt/homebrew/bin/dotnet ~/.local/share/personalvidiq/personalvidiq.dll mcp`. After code changes, re-publish (`dotnet publish src/PersonalVidIQ.Host -c Release -o ~/.local/share/personalvidiq`) and start a new Claude session (restart Claude Desktop for chats).
 - **Claude Desktop rewrites `claude_desktop_config.json` when it quits**, so edits made while it's open are lost. To (re)connect Desktop chats: quit Desktop (Cmd+Q), run `scripts/connect-claude-desktop.sh` from Terminal.app (it refuses while Desktop is running), then reopen. Verified working 2026-11-08. Desktop chats also see the paid official "vidIQ for Claude" connector; ask for "personalvidiq" by name.
 - Git remote: public repo https://github.com/amahdavid/PersonalVidIQ (`origin`, branch `main`). GitHub CLI is logged in as `amahdavid`. Ask before pushing. The repo is public, so never commit secrets, real channel data or exported snapshots.
