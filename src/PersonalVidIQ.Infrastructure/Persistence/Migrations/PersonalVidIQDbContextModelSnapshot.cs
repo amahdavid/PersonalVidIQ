@@ -228,6 +228,48 @@ namespace PersonalVidIQ.Infrastructure.Persistence.Migrations
                     b.ToTable("collection_runs", (string)null);
                 });
 
+            modelBuilder.Entity("PersonalVidIQ.Domain.Entities.ConnectedChannel", b =>
+                {
+                    b.Property<string>("ChannelId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("channel_id");
+
+                    b.Property<DateTimeOffset>("ConnectedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("connected_at_utc");
+
+                    b.Property<string>("Handle")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("handle");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_default");
+
+                    b.Property<DateTimeOffset>("LastSignedInAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_signed_in_at_utc");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("title");
+
+                    b.HasKey("ChannelId")
+                        .HasName("pk_connected_channels");
+
+                    b.HasIndex("IsDefault")
+                        .IsUnique()
+                        .HasDatabaseName("ix_connected_channels_single_default")
+                        .HasFilter("is_default");
+
+                    b.ToTable("connected_channels", (string)null);
+                });
+
             modelBuilder.Entity("PersonalVidIQ.Domain.Entities.QuotaUsageEntry", b =>
                 {
                     b.Property<DateTimeOffset>("QuotaDayStartUtc")
@@ -284,6 +326,75 @@ namespace PersonalVidIQ.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_search_cache_expires_at_utc");
 
                     b.ToTable("search_cache", (string)null);
+                });
+
+            modelBuilder.Entity("PersonalVidIQ.Domain.Entities.StudioImport", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ChannelId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("channel_id");
+
+                    b.Property<double?>("CtrPercent")
+                        .HasColumnType("double precision")
+                        .HasColumnName("ctr_percent");
+
+                    b.Property<DateTimeOffset>("ImportedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("imported_at_utc");
+
+                    b.Property<double?>("Impressions")
+                        .HasColumnType("double precision")
+                        .HasColumnName("impressions");
+
+                    b.Property<DateOnly>("RangeEnd")
+                        .HasColumnType("date")
+                        .HasColumnName("range_end");
+
+                    b.Property<DateOnly>("RangeStart")
+                        .HasColumnType("date")
+                        .HasColumnName("range_start");
+
+                    b.Property<string>("SourceFileName")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("source_file_name");
+
+                    b.Property<long?>("Subscribers")
+                        .HasColumnType("bigint")
+                        .HasColumnName("subscribers");
+
+                    b.Property<string>("VideoId")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("video_id");
+
+                    b.Property<long?>("Views")
+                        .HasColumnType("bigint")
+                        .HasColumnName("views");
+
+                    b.Property<double?>("WatchHours")
+                        .HasColumnType("double precision")
+                        .HasColumnName("watch_hours");
+
+                    b.HasKey("Id")
+                        .HasName("pk_studio_imports");
+
+                    b.HasIndex("ChannelId", "VideoId", "RangeStart", "RangeEnd")
+                        .IsUnique()
+                        .HasDatabaseName("ix_studio_imports_channel_id_video_id_range_start_range_end");
+
+                    b.ToTable("studio_imports", (string)null);
                 });
 
             modelBuilder.Entity("PersonalVidIQ.Domain.Entities.Transcript", b =>

@@ -3,6 +3,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using PersonalVidIQ.Application.Collection;
+using PersonalVidIQ.Application.DTOs.YouTube;
+using PersonalVidIQ.Application.OAuth;
 using PersonalVidIQ.Application.Interfaces;
 using PersonalVidIQ.Application.Options;
 using PersonalVidIQ.Application.Services;
@@ -46,9 +48,15 @@ public sealed class CollectionServiceTests(DatabaseFixture db) : IAsyncLifetime
         new RetentionService(db.Factory, Options, Microsoft.Extensions.Options.Options.Create(new PersonalVidIQ.Application.Options.MediaOptions { PreferredCaptionLanguages = ["en"] }), _time, NullLogger<RetentionService>.Instance),
         Ledger,
         _thumbnails,
+        _ownAuth,
+        _ownData,
         Options,
         _time,
         NullLogger<CollectionService>.Instance);
+
+    private const string OwnChannel = "UCownownownownownownownow";
+    private readonly FakeOwnAuth _ownAuth = new();
+    private readonly FakeOwnData _ownData = new();
 
     public async ValueTask InitializeAsync()
     {
@@ -270,5 +278,96 @@ public sealed class CollectionServiceTests(DatabaseFixture db) : IAsyncLifetime
         Assert.Equal("https://i.ytimg.com/vi/newupload01/maxresdefault.jpg", version.ThumbnailUrl);
         Assert.Equal("bytes-of-https://i.ytimg.com/vi/newupload01/maxresdefault.jpg", version.ThumbnailHash);
         Assert.Contains(report.Notes, n => n.Contains("0 thumbnail changes", StringComparison.Ordinal));
+    }
+
+    // ---------- connected (own) channels ----------
+
+    [Fact]
+    public async Task A_connected_channels_latest_uploads_are_saved_with_versions_and_thumbnail_checks()
+    {
+        _ownAuth.Channels.Add(new OwnChannel(OwnChannel, "@mine", "Mine", true, SignInState.Ok, null));
+        _ownData.Videos["ownvideo001"] = TestData.Video("ownvideo001") with { ChannelId = OwnChannel, ThumbnailUrl = "https://i.ytimg.com/vi/ownvideo001/hqdefault.jpg", PrivacyStatus = "private" };
+
+        await Collector.CollectAsync(new CollectRequest("test"), Ct);
+
+        Assert.Equal(1, _ownData.UploadCalls);
+        var store = new VideoStore(db.Factory, _time);
+        var stored = await store.FindAsync("ownvideo001", Ct);
+        Assert.NotNull(stored);
+        Assert.False(stored.IsTracked);
+        Assert.Single(await store.GetVersionsAsync("ownvideo001", Ct));
+        Assert.Contains(_thumbnails.Calls, c => c.Url.Contains("ownvideo001", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_expired_connected_channel_is_skipped_with_a_note_and_the_refresh_still_succeeds()
+    {
+        _ownAuth.Channels.Add(new OwnChannel(OwnChannel, "@mine", "Mine", true, SignInState.Expired, null));
+
+        var report = await Collector.CollectAsync(new CollectRequest("test"), Ct);
+
+        Assert.Equal(0, _ownData.UploadCalls);
+        Assert.Contains(report.Notes, n => n.Contains("personalvidiq auth --renew", StringComparison.Ordinal));
+        Assert.NotEqual("Failed", report.Status);
+    }
+
+    [Fact]
+    public async Task A_tracked_video_on_a_connected_channel_that_went_private_is_not_untracked()
+    {
+        await Tracking.TrackChannelAsync("@footballfacts", Ct);
+        _ownAuth.Channels.Add(new OwnChannel(ChannelId, "@footballfacts", "Football", true, SignInState.Ok, null));
+        Advance(TimeSpan.FromDays(1));
+        _ownData.Videos["olderupload"] = _youTube.Videos["olderupload"] with { PrivacyStatus = "private" };
+        _youTube.Videos.Remove("olderupload"); // the public API no longer returns it...
+        _youTube.Playlists[Playlist].Remove("olderupload"); // ...nor lists it in the public uploads playlist
+
+        var report = await Collector.CollectAsync(new CollectRequest("test"), Ct);
+
+        Assert.Empty(report.NoLongerAvailable);
+        Assert.True((await new VideoStore(db.Factory, _time).FindAsync("olderupload", Ct))!.IsTracked);
+    }
+
+    [Fact]
+    public async Task A_dry_run_makes_no_own_channel_calls()
+    {
+        _ownAuth.Channels.Add(new OwnChannel(OwnChannel, "@mine", "Mine", true, SignInState.Ok, null));
+
+        await Collector.CollectAsync(new CollectRequest("test", DryRun: true), Ct);
+
+        Assert.Equal(0, _ownData.UploadCalls);
+        Assert.Equal(0, _ownAuth.ListCalls);
+    }
+
+    private sealed class FakeOwnAuth : IOwnChannelAuth
+    {
+        public List<OwnChannel> Channels { get; } = [];
+        public int ListCalls { get; private set; }
+
+        public Task<IReadOnlyList<OwnChannel>> ListAsync(CancellationToken cancellationToken)
+        {
+            ListCalls++;
+            return Task.FromResult<IReadOnlyList<OwnChannel>>(Channels);
+        }
+
+        public Task<OwnChannel> ResolveAsync(string? channel, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<string> GetAccessTokenAsync(string channelId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public void InvalidateAccessToken(string channelId) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeOwnData : IOwnChannelDataClient
+    {
+        public Dictionary<string, VideoData> Videos { get; } = new();
+        public int UploadCalls { get; private set; }
+
+        public Task<ChannelData> GetMineAsync(string accessToken, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<PlaylistVideo>> GetUploadsAsync(string channelId, int max, CancellationToken cancellationToken)
+        {
+            UploadCalls++;
+            return Task.FromResult<IReadOnlyList<PlaylistVideo>>(Videos.Values.Where(v => v.ChannelId == channelId).Select(v => new PlaylistVideo(v.Id, v.Title, v.PublishedAtUtc)).ToList());
+        }
+
+        public Task<VideoBatch> GetVideosAsync(string channelId, IReadOnlyCollection<string> ids, CancellationToken cancellationToken) =>
+            Task.FromResult(new VideoBatch(ids.Where(Videos.ContainsKey).Select(id => Videos[id]).ToList(), ids.Where(id => !Videos.ContainsKey(id)).ToList()));
     }
 }

@@ -37,9 +37,12 @@ public enum YouTubeErrorKind
 
     /// <summary>The video is private, members-only, removed or otherwise not playable.</summary>
     VideoUnavailable,
+
+    /// <summary>An own-channel feature needs a Google sign-in that is missing, ran out, was rejected, or the OAuth client isn't configured.</summary>
+    AuthRequired,
 }
 
-/// <summary>A YouTube Data API failure with a message that is safe to show the user (never contains the key).</summary>
+/// <summary>A YouTube Data API failure with a message that is safe to show the user (never contains the key or a token).</summary>
 public sealed class YouTubeApiException(YouTubeErrorKind kind, string message, string? reason = null, Exception? inner = null)
     : Exception(message, inner)
 {

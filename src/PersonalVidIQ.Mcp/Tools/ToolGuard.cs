@@ -45,6 +45,7 @@ internal static class ToolGuard
         YouTubeErrorKind.MediaToolFailed => "Media tool failed",
         YouTubeErrorKind.NoCaptions => "No captions",
         YouTubeErrorKind.VideoUnavailable => "Video unavailable",
+        YouTubeErrorKind.AuthRequired => "Sign-in needed",
         _ => "YouTube error",
     };
 }

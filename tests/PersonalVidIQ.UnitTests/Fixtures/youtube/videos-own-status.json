@@ -1,0 +1,19 @@
+{
+  "kind": "youtube#videoListResponse",
+  "items": [
+    {
+      "id": "vidaaaaaaaa",
+      "snippet": { "publishedAt": "2026-11-20T10:00:00Z", "channelId": "UCmainmainmainmainmainma", "title": "Private one", "description": "", "channelTitle": "Sample Own Channel" },
+      "contentDetails": { "duration": "PT45S" },
+      "statistics": { "viewCount": "1200", "likeCount": "80", "commentCount": "5" },
+      "status": { "privacyStatus": "private" }
+    },
+    {
+      "id": "vidbbbbbbbb",
+      "snippet": { "publishedAt": "2026-11-10T10:00:00Z", "channelId": "UCmainmainmainmainmainma", "title": "Public one", "description": "", "channelTitle": "Sample Own Channel" },
+      "contentDetails": { "duration": "PT10M" },
+      "statistics": { "viewCount": "300", "likeCount": "20", "commentCount": "2" },
+      "status": { "privacyStatus": "public" }
+    }
+  ]
+}

@@ -23,6 +23,10 @@ public sealed class PersonalVidIQDbContext(DbContextOptions<PersonalVidIQDbConte
 
     public DbSet<VideoMetadataVersion> VideoMetadataVersions => Set<VideoMetadataVersion>();
 
+    public DbSet<ConnectedChannel> ConnectedChannels => Set<ConnectedChannel>();
+
+    public DbSet<StudioImport> StudioImports => Set<StudioImport>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Channel>(e =>
@@ -99,6 +103,23 @@ public sealed class PersonalVidIQDbContext(DbContextOptions<PersonalVidIQDbConte
             e.Property(t => t.Title).HasMaxLength(500);
             e.Property(t => t.SegmentsJson).HasColumnType("jsonb");
             e.HasIndex(t => t.FetchedAtUtc);
+        });
+
+        modelBuilder.Entity<ConnectedChannel>(e =>
+        {
+            e.HasKey(c => c.ChannelId);
+            e.Property(c => c.ChannelId).HasMaxLength(64);
+            e.Property(c => c.Handle).HasMaxLength(200);
+            e.Property(c => c.Title).HasMaxLength(500);
+            e.HasIndex(c => c.IsDefault).IsUnique().HasFilter("is_default").HasDatabaseName("ix_connected_channels_single_default");
+        });
+
+        modelBuilder.Entity<StudioImport>(e =>
+        {
+            e.Property(s => s.ChannelId).HasMaxLength(64);
+            e.Property(s => s.VideoId).HasMaxLength(16);
+            e.Property(s => s.SourceFileName).HasMaxLength(300);
+            e.HasIndex(s => new { s.ChannelId, s.VideoId, s.RangeStart, s.RangeEnd }).IsUnique();
         });
 
         modelBuilder.Entity<CollectionRun>(e =>

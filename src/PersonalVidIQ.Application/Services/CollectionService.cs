@@ -25,6 +25,8 @@ public sealed class CollectionService(
     IRetentionService retention,
     IQuotaLedger quotaLedger,
     IThumbnailFetcher thumbnails,
+    IOwnChannelAuth ownAuth,
+    IOwnChannelDataClient ownData,
     IOptions<DataCollectionOptions> options,
     TimeProvider timeProvider,
     ILogger<CollectionService> logger) : ICollectionService
@@ -69,6 +71,10 @@ public sealed class CollectionService(
                 ? "Nothing is tracked yet. Use track_channel or track_video."
                 : "Nothing is due yet.");
         }
+
+        // Connected (own) channels come from the local database only; no Keychain or Google call here.
+        var connected = await ownAuth.ListAsync(cancellationToken);
+        var connectedIds = connected.Select(c => c.ChannelId).ToHashSet(StringComparer.Ordinal);
 
         var runId = await runLog.StartAsync(request.Trigger, request.Force, cancellationToken);
         var channelsSnapshotted = 0;
@@ -143,10 +149,25 @@ public sealed class CollectionService(
                     byTier[key] = byTier.GetValueOrDefault(key) + 1;
                 }
 
+                var keptOwn = 0;
                 foreach (var missing in batch.MissingIds)
                 {
+                    // The public API also omits the user's own private videos; never untrack those.
+                    if (connectedIds.Count > 0
+                        && (await videoStore.FindAsync(missing, cancellationToken))?.Channel?.YouTubeChannelId is { } owner
+                        && connectedIds.Contains(owner))
+                    {
+                        keptOwn++;
+                        continue;
+                    }
+
                     await videoStore.SetTrackedAsync(missing, false, cancellationToken);
                     gone.Add(missing);
+                }
+
+                if (keptOwn > 0)
+                {
+                    notes.Add($"{keptOwn} tracked video(s) on your connected channels aren't public (private or unlisted) and were kept tracked.");
                 }
 
                 if (gone.Count > 0)
@@ -167,6 +188,8 @@ public sealed class CollectionService(
             await runLog.CompleteAsync(runId, new CollectionRun { Trigger = request.Trigger, Status = "Failed", Error = ex.Message }, CancellationToken.None);
             throw;
         }
+
+        thumbnailCandidates.AddRange(await RefreshOwnUploadsAsync(connected, notes, cancellationToken));
 
         if (thumbnailCandidates.Count > 0)
         {
@@ -214,6 +237,53 @@ public sealed class CollectionService(
             plan.NextDueUtc,
             purge,
             notes);
+    }
+
+    private const int OwnUploadsChecked = 50;
+
+    /// <summary>
+    /// Saves the latest uploads of each connected channel with a valid sign-in (private ones included), so title and
+    /// thumbnail changes are recorded without tracking. About 2 Data units per channel. Never fails the refresh.
+    /// </summary>
+    private async Task<List<VideoData>> RefreshOwnUploadsAsync(IReadOnlyList<OwnChannel> connected, List<string> notes, CancellationToken cancellationToken)
+    {
+        var fetched = new List<VideoData>();
+        foreach (var channel in connected)
+        {
+            if (channel.State == OAuth.SignInState.Expired)
+            {
+                notes.Add($"{channel.Title}: sign-in ran out, so your uploads weren't checked; run personalvidiq auth --renew.");
+                continue;
+            }
+
+            try
+            {
+                var uploads = await ownData.GetUploadsAsync(channel.ChannelId, OwnUploadsChecked, cancellationToken);
+                if (uploads.Count == 0)
+                {
+                    continue;
+                }
+
+                var batch = await ownData.GetVideosAsync(channel.ChannelId, uploads.Select(u => u.VideoId).ToList(), cancellationToken);
+                if (batch.Videos.Count > 0)
+                {
+                    await videoStore.UpsertAsync(batch.Videos, null, cancellationToken);
+                    fetched.AddRange(batch.Videos);
+                }
+            }
+            catch (YouTubeApiException ex)
+            {
+                logger.LogWarning("Own-channel upload check failed for {ChannelId}: {Kind}", channel.ChannelId, ex.Kind);
+                notes.Add($"{channel.Title}: couldn't check your uploads ({ex.Message}).");
+            }
+        }
+
+        if (fetched.Count > 0)
+        {
+            notes.Add($"Checked {fetched.Count} upload(s) on your connected channels for title and thumbnail changes.");
+        }
+
+        return fetched;
     }
 
     /// <summary>

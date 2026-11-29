@@ -1,0 +1,18 @@
+{
+  "kind": "youtube#channelListResponse",
+  "etag": "x",
+  "pageInfo": { "totalResults": 1, "resultsPerPage": 5 },
+  "items": [
+    {
+      "kind": "youtube#channel",
+      "id": "UCmainmainmainmainmainma",
+      "snippet": {
+        "title": "Sample Own Channel",
+        "description": "A sample channel for tests.",
+        "customUrl": "@sampleownchannel",
+        "publishedAt": "2022-05-06T10:00:00Z",
+        "thumbnails": { "high": { "url": "https://yt3.ggpht.com/own-high.jpg" } }
+      }
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "kind": "youtubeAnalytics#resultTable",
+  "columnHeaders": [
+    { "name": "elapsedVideoTimeRatio", "columnType": "DIMENSION", "dataType": "FLOAT" },
+    { "name": "audienceWatchRatio", "columnType": "METRIC", "dataType": "FLOAT" },
+    { "name": "relativeRetentionPerformance", "columnType": "METRIC", "dataType": "FLOAT" }
+  ],
+  "rows": [
+    [0.01, 1.0, 0.62],
+    [0.02, 0.91, 0.58],
+    [0.03, 0.8, 0.55]
+  ]
+}

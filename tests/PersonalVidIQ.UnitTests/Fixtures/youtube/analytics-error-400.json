@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": 400,
+    "message": "The query is not supported. Check the documentation for supported queries.",
+    "errors": [ { "message": "The query is not supported.", "domain": "global", "reason": "badRequest" } ]
+  }
+}

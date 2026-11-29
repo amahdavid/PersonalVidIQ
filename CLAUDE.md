@@ -1,6 +1,6 @@
 # PersonalVidIQ
 
-A private, local-only YouTube research tool for **any channel in any niche**, whether Shorts, long-form or both. Its job is to give the user **reliable, clearly sourced data so they can make informed decisions about their channel**. Claude (Desktop/Code) is the only client, through a **local stdio MCP server**. Nothing runs online: no HTTP endpoint, tunnel, OAuth or ChatGPT.
+A private, local-only YouTube research tool for **any channel in any niche**, whether Shorts, long-form or both. Its job is to give the user **reliable, clearly sourced data so they can make informed decisions about their channel**. Claude (Desktop/Code) is the only client, through a **local stdio MCP server**. Nothing runs online: no HTTP endpoint, tunnel or ChatGPT. The one sign-in is a local Google sign-in for the user's own channels (`personalvidiq auth`), with nothing exposed online.
 
 Reliability comes before cleverness. Every number says where it came from, how it was worked out, and how far to trust it. When the data can't support an answer, the tool says "unavailable" and why. Never hard-code anything niche-specific (topics, keywords, channel lists, thresholds tuned to one genre); keep it configurable. Test fixtures happen to use football sample data, and that's all it is.
 
@@ -22,6 +22,7 @@ When a new decision is made with the user, add it to DECISIONS.md in the same ch
 - [x] Milestone 5: `refresh_tracked` tool + `collect` command (on demand, due rules, new-upload pickup, quota budget, run log)
 - [x] Milestone 6: research features: `research_keyword`, `get_keyword_ideas`, `discover_trends`, `get_recent_uploads`, `get_video_idea_evidence` (no autocomplete, no search volume)
 - [x] Milestone 7: `get_video_comments`, `get_video_change_history`, `estimate_earnings`, `find_similar_channels`, `get_video_transcript`, `watch_video` (transcripts and frames through yt-dlp/ffmpeg)
+- [x] Milestone 8: own-channel analytics through a local Google sign-in: `personalvidiq auth`, `get_my_videos`, `analyze_my_video`, `compare_my_videos`, `get_my_channel_analytics`, `import_studio_export`; `refresh_tracked` also records connected channels' uploads
 
 Update this list when a milestone lands.
 
@@ -34,6 +35,7 @@ dotnet run --project src/PersonalVidIQ.Host -- status # setup/health report
 dotnet run --project src/PersonalVidIQ.Host -- migrate
 dotnet run --project src/PersonalVidIQ.Host -- purge
 dotnet run --project src/PersonalVidIQ.Host -- collect [--force] [--dry-run]
+dotnet run --project src/PersonalVidIQ.Host -- auth [--renew | --list | --remove @handle | --default @handle]
 dotnet ef migrations add <Name> --project src/PersonalVidIQ.Infrastructure --output-dir Persistence/Migrations
 ```
 
@@ -50,11 +52,13 @@ Integration tests need local Postgres (`brew services start postgresql@17`) and 
 - **Shorts are 180 s or less** (configurable). Never mix Shorts and long-form in one outlier cohort.
 - **No scraping** and no undocumented endpoints, including YouTube autocomplete. The one exception is yt-dlp for transcripts and video frames only (`get_video_transcript`, `watch_video`), by the user's decision on 2026-11-27 (DECISIONS.md #12). Everything else uses the official API.
 - **$0/month.** No paid APIs or services, and no OpenAI or Anthropic API calls from the app. Ask before adding any dependency that costs money, and before installing software.
-- **Keep secrets out of the repo.** The API key lives in .NET user secrets (`YouTube:ApiKey`). Never log keys or connection strings.
+- **Keep secrets out of the repo.** The API key lives in .NET user secrets (`YouTube:ApiKey`), and so do the OAuth client ID and secret (`YouTubeOAuth:ClientId`, `YouTubeOAuth:ClientSecret`). Never log keys or connection strings.
+- **Sign-in tokens live only in the macOS Keychain** (service `PersonalVidIQ.YouTubeOAuth`, account = channel ID). Never write a token to disk, the database, logs, exceptions, tool output or stdout. Records holding a token override `ToString`.
+- **Calculated numbers from own-channel Analytics** are `CalculatedMetric` too; Analytics values stay plain and are labelled "YouTube Analytics (your channel)". Analytics calls are recorded in the ledger at 0 units (`youtubeAnalytics.reports`); they have their own quota.
 
 ## MCP tools
 
-`get_status`, `search_youtube`, `get_channel`, `get_channel_videos`, `get_video`, `analyze_video`, `compare_videos`, `compare_channels`, `find_outliers`, `track_channel`, `untrack_channel`, `track_video`, `untrack_video`, `list_tracked`, `refresh_tracked`, `research_keyword`, `get_keyword_ideas`, `discover_trends`, `get_recent_uploads`, `get_video_idea_evidence`, `get_video_comments`, `get_video_change_history`, `estimate_earnings`, `find_similar_channels`, `get_video_transcript`, `watch_video`.
+`get_status`, `search_youtube`, `get_channel`, `get_channel_videos`, `get_video`, `analyze_video`, `compare_videos`, `compare_channels`, `find_outliers`, `track_channel`, `untrack_channel`, `track_video`, `untrack_video`, `list_tracked`, `refresh_tracked`, `research_keyword`, `get_keyword_ideas`, `discover_trends`, `get_recent_uploads`, `get_video_idea_evidence`, `get_video_comments`, `get_video_change_history`, `estimate_earnings`, `find_similar_channels`, `get_video_transcript`, `watch_video`, `get_my_videos`, `analyze_my_video`, `compare_my_videos`, `get_my_channel_analytics`, `import_studio_export` (31).
 
 - **Tool classes** (`src/PersonalVidIQ.Mcp/Tools`) only parse parameters and call a service through `ToolGuard.Run`, which turns `YouTubeApiException` into a readable `McpException`.
 - **Enums** serialize as snake_case strings.
@@ -77,6 +81,7 @@ The layers are Domain → Application → Infrastructure, with Mcp and Host on t
 
 - macOS, Apple silicon, with .NET 10 SDK and PostgreSQL 17 from Homebrew. Docker isn't installed and isn't used.
 - `yt-dlp`, `ffmpeg` and Deno (yt-dlp needs it for YouTube) are installed with Homebrew in `/opt/homebrew/bin`. They're used only by `get_video_transcript` and `watch_video`, and the paths are configurable under `Media`. If transcripts break, run `brew upgrade yt-dlp`. The live media test runs only with `PERSONALVIDIQ_LIVE_MEDIA=1`.
+- **Own-channel sign-in:** the Google Cloud project's OAuth consent screen is in **Testing**, so Google cancels each channel's sign-in after 7 days (`YouTubeOAuth:RefreshTokenLifetimeDays`). Run `personalvidiq auth --renew` weekly; `get_status` warns a day ahead. Connected channels (no tokens) are in the `connected_channels` table; the default channel is stored there, never in tracked config. The live own-channel test runs only with `PERSONALVIDIQ_LIVE_OAUTH=1`.
 - Registered with Claude Code at user scope (`claude mcp get personalvidiq`) and with Claude Desktop chats (`~/Library/Application Support/Claude/claude_desktop_config.json`). Both run the published copy: `/opt/homebrew/bin/dotnet ~/.local/share/personalvidiq/personalvidiq.dll mcp`. After code changes, re-publish (`dotnet publish src/PersonalVidIQ.Host -c Release -o ~/.local/share/personalvidiq`) and start a new Claude session (restart Claude Desktop for chats).
 - **Claude Desktop rewrites `claude_desktop_config.json` when it quits**, so edits made while it's open are lost. To (re)connect Desktop chats: quit Desktop (Cmd+Q), run `scripts/connect-claude-desktop.sh` from Terminal.app (it refuses while Desktop is running), then reopen. Verified working 2026-11-08. Desktop chats also see the paid official "vidIQ for Claude" connector; ask for "personalvidiq" by name.
 - Git remote: public repo https://github.com/amahdavid/PersonalVidIQ (`origin`, branch `main`). GitHub CLI is logged in as `amahdavid`. Ask before pushing. The repo is public, so never commit secrets, real channel data or exported snapshots.

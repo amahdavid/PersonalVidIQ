@@ -44,17 +44,17 @@ public sealed class StdioServerTests
     }
 
     [Fact]
-    public async Task Server_lists_all_26_tools()
+    public async Task Server_lists_all_31_tools()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var client = await McpClient.CreateAsync(CreateTransport(), cancellationToken: ct);
 
         var names = (await client.ListToolsAsync(cancellationToken: ct)).Select(t => t.Name).Order().ToList();
 
-        Assert.Equal(26, names.Count);
+        Assert.Equal(31, names.Count);
         Assert.Equal(
-            ["analyze_video", "compare_channels", "compare_videos", "discover_trends", "estimate_earnings", "find_outliers", "find_similar_channels", "get_channel", "get_channel_videos",
-             "get_keyword_ideas", "get_recent_uploads", "get_status", "get_video", "get_video_change_history", "get_video_comments", "get_video_idea_evidence", "get_video_transcript", "list_tracked", "refresh_tracked",
+            ["analyze_my_video", "analyze_video", "compare_channels", "compare_my_videos", "compare_videos", "discover_trends", "estimate_earnings", "find_outliers", "find_similar_channels", "get_channel", "get_channel_videos",
+             "get_keyword_ideas", "get_my_channel_analytics", "get_my_videos", "get_recent_uploads", "get_status", "get_video", "get_video_change_history", "get_video_comments", "get_video_idea_evidence", "get_video_transcript", "import_studio_export", "list_tracked", "refresh_tracked",
              "research_keyword", "search_youtube", "track_channel", "track_video", "untrack_channel", "untrack_video", "watch_video"],
             names);
     }

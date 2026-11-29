@@ -156,9 +156,12 @@ internal sealed class FakeVideoStore : IVideoStore
     /// <summary>Metadata versions per video, oldest first. A video with versions counts as stored (untracked unless in <see cref="Tracked"/>).</summary>
     public Dictionary<string, List<VideoMetadataVersion>> Versions { get; } = new();
 
+    /// <summary>Stored titles per video; a video listed here counts as stored.</summary>
+    public Dictionary<string, string> Titles { get; } = new();
+
     public Task<Video?> FindAsync(string youTubeVideoId, CancellationToken cancellationToken) =>
-        Task.FromResult(Tracked.Contains(youTubeVideoId) || Versions.ContainsKey(youTubeVideoId)
-            ? new Video { YouTubeVideoId = youTubeVideoId, Title = "", IsTracked = Tracked.Contains(youTubeVideoId) }
+        Task.FromResult(Tracked.Contains(youTubeVideoId) || Versions.ContainsKey(youTubeVideoId) || Titles.ContainsKey(youTubeVideoId)
+            ? new Video { YouTubeVideoId = youTubeVideoId, Title = Titles.GetValueOrDefault(youTubeVideoId, ""), IsTracked = Tracked.Contains(youTubeVideoId) }
             : null);
 
     public Task<IReadOnlyList<VideoMetadataVersion>> GetVersionsAsync(string youTubeVideoId, CancellationToken cancellationToken) =>
@@ -167,7 +170,15 @@ internal sealed class FakeVideoStore : IVideoStore
     public Task<bool> SetThumbnailHashAsync(string youTubeVideoId, string url, string hash, string? etag, DateTimeOffset seenAtUtc, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
-    public Task<IReadOnlyList<Video>> UpsertAsync(IReadOnlyCollection<VideoData> videos, TrackingSource? trackAs, CancellationToken cancellationToken) => throw new NotSupportedException();
+    /// <summary>Every UpsertAsync call: the videos and the tracking source passed.</summary>
+    public List<(IReadOnlyCollection<VideoData> Videos, TrackingSource? TrackAs)> Upserts { get; } = [];
+
+    public Task<IReadOnlyList<Video>> UpsertAsync(IReadOnlyCollection<VideoData> videos, TrackingSource? trackAs, CancellationToken cancellationToken)
+    {
+        Upserts.Add((videos, trackAs));
+        return Task.FromResult<IReadOnlyList<Video>>(videos.Select(v => new Video { YouTubeVideoId = v.Id, Title = v.Title }).ToList());
+    }
+
     public Task<bool> SetTrackedAsync(string youTubeVideoId, bool tracked, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<int> UntrackChannelVideosAsync(string youTubeChannelId, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<IReadOnlyList<Video>> ListTrackedAsync(CancellationToken cancellationToken) => throw new NotSupportedException();

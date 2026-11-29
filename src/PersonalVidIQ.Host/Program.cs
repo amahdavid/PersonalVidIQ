@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using PersonalVidIQ.Application;
 using PersonalVidIQ.Application.Interfaces;
+using PersonalVidIQ.Cli;
 using PersonalVidIQ.Infrastructure;
 using PersonalVidIQ.Infrastructure.Persistence;
 using PersonalVidIQ.Mcp;
@@ -17,12 +18,14 @@ using PersonalVidIQ.Mcp;
 //   personalvidiq migrate    apply pending database migrations
 //   personalvidiq purge      delete data past the 30-day retention window
 //   personalvidiq collect [--force] [--dry-run]   refresh tracked items that are due
+//   personalvidiq auth [--renew | --list | --remove @handle | --default @handle]   Google sign-in for your own channels
 var command = args.Length > 0 ? args[0].ToLowerInvariant() : "mcp";
 var flags = args.Skip(1).Where(a => a.StartsWith("--", StringComparison.Ordinal)).Select(a => a.ToLowerInvariant()).ToHashSet();
 
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 {
-    Args = args.Skip(1).Where(a => !a.StartsWith("--", StringComparison.Ordinal) || a.Contains('=')).ToArray(),
+    // auth takes its own options (e.g. --remove @handle), which must not become configuration.
+    Args = command == "auth" ? [] : args.Skip(1).Where(a => !a.StartsWith("--", StringComparison.Ordinal) || a.Contains('=')).ToArray(),
     // Claude starts the server from an arbitrary working directory; load config next to the binary.
     ContentRootPath = AppContext.BaseDirectory,
 });
@@ -32,6 +35,10 @@ builder.Configuration.AddUserSecrets<Program>(optional: true);
 // stdout carries the MCP protocol, so every log line goes to stderr.
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
+if (command == "auth")
+{
+    builder.Logging.SetMinimumLevel(LogLevel.Warning); // the terminal shows the sign-in prompts, not request logs
+}
 
 builder.Services.AddPersonalVidIQInfrastructure(builder.Configuration);
 builder.Services.AddPersonalVidIQApplication();
@@ -93,8 +100,23 @@ switch (command)
         return report.Status is "Succeeded" or "Planned" ? 0 : 1;
     }
 
+    case "auth":
+    {
+        // Never starts the MCP server. The refresh token is written only to the Keychain.
+        AuthCommand.Register(builder.Services);
+        using var host = builder.Build();
+        using var cancel = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) =>
+        {
+            e.Cancel = true;
+            cancel.Cancel();
+        };
+
+        return await AuthCommand.RunAsync(host.Services, args.Skip(1).ToList(), cancel.Token);
+    }
+
     default:
-        Console.Error.WriteLine($"Unknown command '{command}'. Use: mcp | status | migrate | purge | collect [--force] [--dry-run]");
+        Console.Error.WriteLine($"Unknown command '{command}'. Use: mcp | status | migrate | purge | collect [--force] [--dry-run] | auth [--renew | --list | --remove @handle | --default @handle]");
         return 2;
 }
 

@@ -5,8 +5,10 @@ using Microsoft.Extensions.Options;
 using PersonalVidIQ.Application.Interfaces;
 using PersonalVidIQ.Application.Options;
 using PersonalVidIQ.Infrastructure.Media;
+using PersonalVidIQ.Infrastructure.OAuth;
 using PersonalVidIQ.Infrastructure.Persistence;
 using PersonalVidIQ.Infrastructure.Status;
+using PersonalVidIQ.Application.Media;
 using PersonalVidIQ.Infrastructure.YouTube;
 
 namespace PersonalVidIQ.Infrastructure;
@@ -42,6 +44,10 @@ public static class DependencyInjection
             .Bind(configuration.GetSection(EarningsOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
+        services.AddOptions<YouTubeOAuthOptions>()
+            .Bind(configuration.GetSection(YouTubeOAuthOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
         services.AddSingleton<IProcessRunner, ProcessRunner>();
         services.AddSingleton<IMediaToolRunner, YtDlpMediaRunner>();
 
@@ -55,6 +61,8 @@ public static class DependencyInjection
         services.AddSingleton<IStorageProbe, StorageProbe>();
         services.AddSingleton<IChannelStore, ChannelStore>();
         services.AddSingleton<IVideoStore, VideoStore>();
+        services.AddSingleton<IStudioImportStore, StudioImportStore>();
+        services.AddSingleton<IStudioExportReader, StudioExportReader>();
         services.AddSingleton<ISnapshotStore, SnapshotStore>();
         services.AddSingleton<IRetentionService, RetentionService>();
         services.AddSingleton<IQuotaLedger, PostgresQuotaLedger>();
@@ -63,6 +71,10 @@ public static class DependencyInjection
         services.AddSingleton<ICollectionStateStore, CollectionStateStore>();
         services.AddSingleton<ICollectionRunLog, CollectionRunLog>();
         services.AddSingleton<IResearchDataStore, ResearchDataStore>();
+        services.AddSingleton<IConnectedChannelStore, ConnectedChannelStore>();
+        services.AddSingleton<IRefreshTokenStore, KeychainRefreshTokenStore>();
+        services.AddSingleton<ILoopbackListener, LoopbackListener>();
+        services.AddSingleton<IBrowserLauncher, BrowserLauncher>();
 
         services.AddOptions<ResearchOptions>()
             .Bind(configuration.GetSection(ResearchOptions.SectionName))
@@ -75,8 +87,24 @@ public static class DependencyInjection
             client.Timeout = TimeSpan.FromSeconds(yt.RequestTimeoutSeconds);
         });
 
+        services.AddHttpClient<IOwnChannelDataClient, OwnChannelDataClient>((sp, client) =>
+        {
+            var yt = sp.GetRequiredService<IOptions<YouTubeOptions>>().Value;
+            client.BaseAddress = new Uri(yt.BaseUrl.EndsWith('/') ? yt.BaseUrl : yt.BaseUrl + "/");
+            client.Timeout = TimeSpan.FromSeconds(yt.RequestTimeoutSeconds);
+        });
+
+        services.AddHttpClient<IYouTubeAnalyticsClient, YouTubeAnalyticsClient>((sp, client) =>
+        {
+            var yt = sp.GetRequiredService<IOptions<YouTubeOptions>>().Value;
+            client.BaseAddress = new Uri(yt.AnalyticsBaseUrl.EndsWith('/') ? yt.AnalyticsBaseUrl : yt.AnalyticsBaseUrl + "/");
+            client.Timeout = TimeSpan.FromSeconds(yt.RequestTimeoutSeconds);
+        });
+
         services.AddHttpClient<IThumbnailFetcher, ThumbnailFetcher>(client => client.Timeout = TimeSpan.FromSeconds(ThumbnailFetcher.TimeoutSeconds))
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+
+        services.AddHttpClient<IOAuthTokenClient, OAuthTokenClient>(client => client.Timeout = TimeSpan.FromSeconds(OAuthTokenClient.TimeoutSeconds));
 
         return services;
     }

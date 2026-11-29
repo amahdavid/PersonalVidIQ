@@ -117,9 +117,31 @@ Then start a new Claude session and ask it to "run get_status on personalvidiq".
 | `find_similar_channels` | Related channels, each with the evidence for why | about 5 (+100 per keyword searched) |
 | `get_video_transcript` | A video's captions as text, in parts when long (yt-dlp) | 0 |
 | `watch_video` | 4–20 still frames from a video or a time range (yt-dlp, ffmpeg) | 0 |
+| `get_my_videos` | Your uploads (incl. unlisted and private) with lifetime views, AVD, % viewed, subscribers | about 3 + 1 Analytics query |
+| `analyze_my_video` | One of your videos: views over time, retention hook and drop-offs, packaging vs search traffic, search terms, before/after title and thumbnail changes, imported CTR | about 1 + 5 Analytics queries |
+| `compare_my_videos` | Up to 10 of your videos ranked on first-week views, AVD, % viewed, hook, packaging share, CTR | 1–3 + 3 Analytics queries per video |
+| `get_my_channel_analytics` | Your channel over a period vs the previous one: daily views, watch time, AVD, subscribers, top videos, traffic | 0–1 + about 4 Analytics queries |
+| `import_studio_export` | Load a YouTube Studio export so thumbnail impressions and CTR join the numbers | 0–1 |
 
 User secrets are read from `~/.microsoft/usersecrets/`, so the published copy picks up the same API key.
 stdout is reserved for the MCP protocol; logs go to stderr (Claude Desktop shows them in its MCP logs).
+
+## Your own channels (Google sign-in)
+
+The `*_my_*` tools and `import_studio_export` read your own channels' YouTube Analytics. They need a one-time setup in Google Cloud and a sign-in per channel; everything else works without it.
+
+1. In the Google Cloud project that holds your API key: enable the **YouTube Analytics API**; set up the OAuth consent screen (External, **Testing**, scopes `youtube.readonly` and `yt-analytics.readonly`, and add the Google account that owns your channels as a test user); create an OAuth client of type **Desktop app**.
+2. Save the client in user secrets (never in the repo):
+
+   ```bash
+   dotnet user-secrets set "YouTubeOAuth:ClientId" "<client id>" --project src/PersonalVidIQ.Host
+   dotnet user-secrets set "YouTubeOAuth:ClientSecret" "<client secret>" --project src/PersonalVidIQ.Host
+   ```
+
+3. Connect a channel: run `dotnet run --project src/PersonalVidIQ.Host -- auth` (or `personalvidiq auth` with the published copy). Your browser opens; pick the channel. Connect your main channel first: the first one becomes the default (change it with `auth --default @handle`).
+4. In Testing mode Google cancels each sign-in after 7 days. Run `auth --renew` about once a week; `get_status` warns a day ahead. `auth --list` shows connected channels and `auth --remove @handle` disconnects one.
+
+Sign-ins are stored in the macOS Keychain (`PersonalVidIQ.YouTubeOAuth`). Analytics are fetched live and never stored. Thumbnail impressions and CTR aren't in the API: export them from YouTube Studio (Analytics → Advanced mode → download → CSV) and load the ZIP with `import_studio_export`.
 
 ## Building history
 

@@ -1,0 +1,13 @@
+{
+  "kind": "youtubeAnalytics#resultTable",
+  "columnHeaders": [
+    { "name": "insightTrafficSourceType", "columnType": "DIMENSION", "dataType": "STRING" },
+    { "name": "views", "columnType": "METRIC", "dataType": "INTEGER" },
+    { "name": "averageViewDuration", "columnType": "METRIC", "dataType": "INTEGER" }
+  ],
+  "rows": [
+    ["YT_SEARCH", 700, 51],
+    ["SUGGESTED_VIDEO", 400, 44],
+    ["BROWSE", 100, 38]
+  ]
+}

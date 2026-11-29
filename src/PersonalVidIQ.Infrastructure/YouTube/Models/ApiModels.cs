@@ -28,7 +28,9 @@ internal sealed record ChannelContentDetails(RelatedPlaylists? RelatedPlaylists)
 
 internal sealed record RelatedPlaylists(string? Uploads);
 
-internal sealed record VideoItem(string Id, VideoSnippet? Snippet, VideoContentDetails? ContentDetails, VideoStatistics? Statistics);
+internal sealed record VideoItem(string Id, VideoSnippet? Snippet, VideoContentDetails? ContentDetails, VideoStatistics? Statistics, VideoStatus? Status = null);
+
+internal sealed record VideoStatus(string? PrivacyStatus);
 
 internal sealed record VideoSnippet(
     DateTimeOffset? PublishedAt,

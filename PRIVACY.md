@@ -1,6 +1,6 @@
 # PersonalVidIQ privacy policy
 
-Last updated: 2026-11-29
+Last updated: 2026-11-29 (own-channel sign-in)
 
 PersonalVidIQ is a personal, open-source YouTube research tool. It runs entirely on the computer of the person using it, as a local server that only Claude (Claude Desktop or Claude Code) on that same computer talks to. There is no PersonalVidIQ website, cloud service, account system or analytics. The developers of PersonalVidIQ never receive any data from it.
 
@@ -17,7 +17,8 @@ Everything stays on the user's own computer:
 - Public statistics (views, likes, subscribers) are stored in a local PostgreSQL database and deleted after at most 30 days, as the YouTube API Developer Policies require.
 - Transcripts are cached locally for up to 7 days. Video frames and other temporary files are deleted as soon as each request finishes.
 - Comments are never stored.
-- If the user signs in with Google, the sign-in token is stored locally on their computer, outside the source code, and is used only to fetch that user's own channel data.
+- If the user signs in with Google, each channel's sign-in token is stored in the macOS Keychain on their computer, never in files or the database, and is used only to fetch that channel's own data. Channel analytics are fetched when asked and not stored.
+- YouTube Studio exports the user chooses to import are stored in the local database until replaced or cleared.
 
 ## Sharing
 
@@ -31,7 +32,7 @@ PersonalVidIQ uses YouTube API Services. By using it, users agree to the [YouTub
 
 ## Removing access and data
 
-- Revoke PersonalVidIQ's access to a Google account at any time at [Google account permissions](https://myaccount.google.com/permissions).
+- Revoke PersonalVidIQ's access to a Google account at any time at [Google account permissions](https://myaccount.google.com/permissions), or run `personalvidiq auth --remove @handle`, which revokes the sign-in and deletes it from the Keychain.
 - Delete locally stored data by dropping the local `personalvidiq` database, or by deleting the stored sign-in token.
 
 ## Contact

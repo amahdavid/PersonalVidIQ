@@ -1,0 +1,8 @@
+{
+  "kind": "youtube#playlistItemListResponse",
+  "pageInfo": { "totalResults": 2, "resultsPerPage": 50 },
+  "items": [
+    { "snippet": { "title": "Private one" }, "contentDetails": { "videoId": "vidaaaaaaaa", "videoPublishedAt": "2026-11-20T10:00:00Z" } },
+    { "snippet": { "title": "Public one" }, "contentDetails": { "videoId": "vidbbbbbbbb", "videoPublishedAt": "2026-11-10T10:00:00Z" } }
+  ]
+}

@@ -152,18 +152,32 @@ public sealed class YouTubeDataClient(
         return MapChannel(item, timeProvider.GetUtcNow());
     }
 
-    public async Task<VideoBatch> GetVideosAsync(IReadOnlyCollection<string> videoIds, CancellationToken cancellationToken)
+    public Task<VideoBatch> GetVideosAsync(IReadOnlyCollection<string> videoIds, CancellationToken cancellationToken) =>
+        CollectVideosAsync(
+            videoIds,
+            "snippet,contentDetails,statistics",
+            parameters => GetAsync("videos.list", parameters, YouTubeJsonContext.Default.ListResponseVideoItem, cancellationToken),
+            timeProvider);
+
+    public Task<IReadOnlyList<PlaylistVideo>> GetPlaylistVideosAsync(string playlistId, int maxResults, CancellationToken cancellationToken) =>
+        CollectPlaylistVideosAsync(
+            playlistId,
+            maxResults,
+            parameters => GetAsync("playlistItems.list", parameters, YouTubeJsonContext.Default.ListResponsePlaylistItem, cancellationToken));
+
+    /// <summary>Batches ids 50 at a time through <paramref name="fetch"/>. Shared with <see cref="OwnChannelDataClient"/>.</summary>
+    internal static async Task<VideoBatch> CollectVideosAsync(
+        IReadOnlyCollection<string> videoIds,
+        string part,
+        Func<IReadOnlyDictionary<string, string?>, Task<ListResponse<VideoItem>>> fetch,
+        TimeProvider timeProvider)
     {
         var ids = videoIds.Select(id => id.Trim()).Where(id => id.Length > 0).Distinct(StringComparer.Ordinal).ToList();
         var videos = new List<VideoData>(ids.Count);
 
         foreach (var batch in ids.Chunk(MaxIdsPerCall))
         {
-            var response = await GetAsync(
-                "videos.list",
-                new Dictionary<string, string?> { ["part"] = "snippet,contentDetails,statistics", ["id"] = string.Join(',', batch), ["maxResults"] = "50" },
-                YouTubeJsonContext.Default.ListResponseVideoItem,
-                cancellationToken);
+            var response = await fetch(new Dictionary<string, string?> { ["part"] = part, ["id"] = string.Join(',', batch), ["maxResults"] = "50" });
             var now = timeProvider.GetUtcNow();
             videos.AddRange((response.Items ?? []).Select(v => MapVideo(v, now)));
         }
@@ -172,7 +186,11 @@ public sealed class YouTubeDataClient(
         return new VideoBatch(videos, ids.Where(id => !found.Contains(id)).ToList());
     }
 
-    public async Task<IReadOnlyList<PlaylistVideo>> GetPlaylistVideosAsync(string playlistId, int maxResults, CancellationToken cancellationToken)
+    /// <summary>Pages through a playlist (50 per page) through <paramref name="fetch"/>. Shared with <see cref="OwnChannelDataClient"/>.</summary>
+    internal static async Task<IReadOnlyList<PlaylistVideo>> CollectPlaylistVideosAsync(
+        string playlistId,
+        int maxResults,
+        Func<IReadOnlyDictionary<string, string?>, Task<ListResponse<PlaylistItem>>> fetch)
     {
         if (string.IsNullOrWhiteSpace(playlistId))
         {
@@ -185,17 +203,13 @@ public sealed class YouTubeDataClient(
 
         do
         {
-            var response = await GetAsync(
-                "playlistItems.list",
-                new Dictionary<string, string?>
-                {
-                    ["part"] = "snippet,contentDetails",
-                    ["playlistId"] = playlistId.Trim(),
-                    ["maxResults"] = Math.Min(MaxIdsPerCall, limit - videos.Count).ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    ["pageToken"] = pageToken,
-                },
-                YouTubeJsonContext.Default.ListResponsePlaylistItem,
-                cancellationToken);
+            var response = await fetch(new Dictionary<string, string?>
+            {
+                ["part"] = "snippet,contentDetails",
+                ["playlistId"] = playlistId.Trim(),
+                ["maxResults"] = Math.Min(MaxIdsPerCall, limit - videos.Count).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["pageToken"] = pageToken,
+            });
 
             foreach (var item in response.Items ?? [])
             {
@@ -287,6 +301,7 @@ public sealed class YouTubeDataClient(
         IReadOnlyDictionary<string, string?> parameters,
         JsonTypeInfo<T> typeInfo,
         CancellationToken cancellationToken)
+        where T : class
     {
         var apiKey = Options.ApiKey;
         if (string.IsNullOrWhiteSpace(apiKey))
@@ -296,92 +311,34 @@ public sealed class YouTubeDataClient(
                 "YouTube API key is not set. Run: dotnet user-secrets set \"YouTube:ApiKey\" \"<key>\" --project src/PersonalVidIQ.Host");
         }
 
-        var cost = Options.CostOf(endpoint);
-        var usage = await quotaLedger.GetUsageAsync(cancellationToken);
-        if (usage.UnitsUsed + cost > usage.DailyUnitLimit)
-        {
-            throw new YouTubeApiException(
-                YouTubeErrorKind.QuotaExceeded,
-                $"This call ({endpoint}, {cost} units) would go over the daily quota ({usage.UnitsUsed}/{usage.DailyUnitLimit} used). " +
-                $"It resets at {usage.QuotaDayResetsAtUtc:yyyy-MM-dd HH:mm} UTC.");
-        }
-
         var relativeUrl = BuildRelativeUrl(endpoint, parameters, apiKey);
-
-        for (var attempt = 0; ; attempt++)
-        {
-            var stopwatch = Stopwatch.StartNew();
-            await quotaLedger.RecordAsync(endpoint, cost, cancellationToken);
-            YouTubeApiException failure;
-
-            try
-            {
-                using var response = await http.GetAsync(relativeUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-                logger.LogInformation(
-                    "YouTube {Endpoint} -> {Status} in {ElapsedMs} ms ({Cost} units, attempt {Attempt})",
-                    endpoint, (int)response.StatusCode, stopwatch.ElapsedMilliseconds, cost, attempt + 1);
-
-                if (response.IsSuccessStatusCode)
-                {
-                    await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-                    return await JsonSerializer.DeserializeAsync(stream, typeInfo, cancellationToken)
-                        ?? throw new YouTubeApiException(YouTubeErrorKind.Other, $"YouTube {endpoint} returned an empty body.");
-                }
-
-                var body = await response.Content.ReadAsStringAsync(cancellationToken);
-                failure = MapError(endpoint, response.StatusCode, body);
-            }
-            catch (HttpRequestException ex)
-            {
-                failure = new YouTubeApiException(YouTubeErrorKind.Transient, $"Network error calling YouTube {endpoint}: {ex.Message}", inner: ex);
-            }
-            catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
-            {
-                failure = new YouTubeApiException(YouTubeErrorKind.Transient, $"YouTube {endpoint} timed out.", inner: ex);
-            }
-            catch (JsonException ex)
-            {
-                throw new YouTubeApiException(YouTubeErrorKind.Other, $"YouTube {endpoint} returned JSON PersonalVidIQ couldn't read: {ex.Message}", inner: ex);
-            }
-
-            if (failure.Kind != YouTubeErrorKind.Transient || attempt >= Options.MaxRetries)
-            {
-                logger.LogWarning("YouTube {Endpoint} failed: {Kind} {Reason}", endpoint, failure.Kind, failure.Reason);
-                throw failure;
-            }
-
-            // Exponential backoff: 0.5 s, 1 s, 2 s, …
-            await Task.Delay(TimeSpan.FromMilliseconds(500 * Math.Pow(2, attempt)), timeProvider, cancellationToken);
-        }
+        return await YouTubeHttp.SendAsync(
+            http, Options, quotaLedger, timeProvider, logger, endpoint, signedIn: false,
+            () => new HttpRequestMessage(HttpMethod.Get, relativeUrl),
+            (status, body) => MapError(endpoint, status, body),
+            async (stream, ct) => await JsonSerializer.DeserializeAsync(stream, typeInfo, ct),
+            cancellationToken);
     }
 
-    private static string BuildRelativeUrl(string endpoint, IReadOnlyDictionary<string, string?> parameters, string apiKey)
-    {
-        var path = endpoint.Split('.')[0];
-        var builder = new StringBuilder(path).Append('?');
-        foreach (var (key, value) in parameters)
-        {
-            if (value is not null)
-            {
-                builder.Append(Uri.EscapeDataString(key)).Append('=').Append(Uri.EscapeDataString(value)).Append('&');
-            }
-        }
+    private static string BuildRelativeUrl(string endpoint, IReadOnlyDictionary<string, string?> parameters, string apiKey) =>
+        YouTubeHttp.BuildQuery(endpoint.Split('.')[0], parameters.Append(new("key", apiKey)));
 
-        return builder.Append("key=").Append(Uri.EscapeDataString(apiKey)).ToString();
+    /// <summary>The error object of a Google error body, or null for a non-JSON page.</summary>
+    internal static ErrorBody? ParseError(string body)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize(body, YouTubeJsonContext.Default.ErrorResponse)?.Error;
+        }
+        catch (JsonException)
+        {
+            return null; // non-JSON error page; callers fall back to the status code
+        }
     }
 
     internal static YouTubeApiException MapError(string endpoint, HttpStatusCode status, string body)
     {
-        ErrorBody? error = null;
-        try
-        {
-            error = JsonSerializer.Deserialize(body, YouTubeJsonContext.Default.ErrorResponse)?.Error;
-        }
-        catch (JsonException)
-        {
-            // Non-JSON error page; fall back to the status code.
-        }
-
+        var error = ParseError(body);
         var reason = error?.Errors?.FirstOrDefault()?.Reason;
         var message = error?.Message ?? status.ToString();
         var code = (int)status;
@@ -427,7 +384,8 @@ public sealed class YouTubeDataClient(
         return new YouTubeApiException(YouTubeErrorKind.Other, $"YouTube {endpoint} failed ({code}): {message}", reason);
     }
 
-    private static ChannelData MapChannel(ChannelItem c, DateTimeOffset retrievedAt) => new(
+    /// <summary>Shared with <see cref="OwnChannelDataClient"/> so both clients map channels the same way.</summary>
+    internal static ChannelData MapChannel(ChannelItem c, DateTimeOffset retrievedAt) => new(
         c.Id,
         c.Snippet?.Title ?? string.Empty,
         c.Snippet?.Description ?? string.Empty,
@@ -442,7 +400,7 @@ public sealed class YouTubeDataClient(
         c.Statistics?.VideoCount,
         retrievedAt);
 
-    private static VideoData MapVideo(VideoItem v, DateTimeOffset retrievedAt) => new(
+    internal static VideoData MapVideo(VideoItem v, DateTimeOffset retrievedAt) => new(
         v.Id,
         v.Snippet?.ChannelId ?? string.Empty,
         v.Snippet?.ChannelTitle ?? string.Empty,
@@ -457,7 +415,8 @@ public sealed class YouTubeDataClient(
         v.Statistics?.ViewCount,
         v.Statistics?.LikeCount,
         v.Statistics?.CommentCount,
-        retrievedAt);
+        retrievedAt,
+        v.Status?.PrivacyStatus);
 
     internal static TimeSpan? ParseDuration(string? iso8601)
     {

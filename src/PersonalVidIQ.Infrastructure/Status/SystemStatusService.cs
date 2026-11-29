@@ -2,6 +2,7 @@ using System.Reflection;
 using Microsoft.Extensions.Options;
 using PersonalVidIQ.Application.DTOs;
 using PersonalVidIQ.Application.Interfaces;
+using PersonalVidIQ.Application.OAuth;
 using PersonalVidIQ.Application.Options;
 using PersonalVidIQ.Infrastructure.Persistence;
 
@@ -16,6 +17,8 @@ public sealed class SystemStatusService(
     ICollectionStateStore collectionState,
     ICollectionRunLog runLog,
     IMediaToolRunner mediaTools,
+    IOwnChannelAuth ownChannelAuth,
+    IOptions<YouTubeOAuthOptions> oauth,
     TimeProvider timeProvider) : ISystemStatusService
 {
     public async Task<SystemStatus> GetStatusAsync(CancellationToken cancellationToken)
@@ -39,6 +42,7 @@ public sealed class SystemStatusService(
         StorageStatus? storage = null;
         CollectionStatus? collectionStatus = null;
         QuotaUsage quota;
+        IReadOnlyList<OwnChannel>? ownChannels = null;
         if (database.Reachable)
         {
             storage = await storageProbe.GetStorageAsync(cancellationToken);
@@ -51,6 +55,8 @@ public sealed class SystemStatusService(
             {
                 quota = await quotaLedger.GetUsageAsync(cancellationToken);
                 collectionStatus = await CollectionAsync(dc, cancellationToken);
+                ownChannels = await ownChannelAuth.ListAsync(cancellationToken);
+                problems.AddRange(OwnChannelProblems(ownChannels));
             }
         }
         else
@@ -83,7 +89,35 @@ public sealed class SystemStatusService(
                 yt.DailyQuotaUnits),
             quota,
             problems,
-            media);
+            media,
+            ownChannels,
+            quota.CallsByEndpoint.GetValueOrDefault(AnalyticsEndpoint));
+    }
+
+    private const string AnalyticsEndpoint = "youtubeAnalytics.reports";
+
+    private List<string> OwnChannelProblems(IReadOnlyList<OwnChannel> channels)
+    {
+        var problems = new List<string>();
+        if (channels.Count > 0 && !oauth.Value.IsClientConfigured)
+        {
+            problems.Add("Google sign-in client not configured (YouTubeOAuth:ClientId/ClientSecret)");
+        }
+
+        foreach (var channel in channels)
+        {
+            var name = string.IsNullOrWhiteSpace(channel.Title) ? channel.Handle : channel.Title;
+            if (channel.State == SignInState.Expired)
+            {
+                problems.Add($"{name}: sign-in ran out — run personalvidiq auth --renew");
+            }
+            else if (channel.State == SignInState.Expiring && channel.RunsOutAtUtc is { } runsOut)
+            {
+                problems.Add($"{name}: sign-in runs out {runsOut.UtcDateTime:yyyy-MM-dd HH:mm} UTC");
+            }
+        }
+
+        return problems;
     }
 
     private async Task<CollectionStatus> CollectionAsync(DataCollectionOptions dc, CancellationToken cancellationToken)

@@ -1,3 +1,4 @@
+using PersonalVidIQ.Application.Interfaces;
 using PersonalVidIQ.Application.Media;
 
 namespace PersonalVidIQ.Application.DTOs;
@@ -12,7 +13,9 @@ public sealed record SystemStatus(
     SettingsSummary Settings,
     QuotaUsage Quota,
     IReadOnlyList<string> Problems,
-    MediaToolStatus? Media = null);
+    MediaToolStatus? Media = null,
+    IReadOnlyList<OwnChannel>? OwnChannels = null,
+    int AnalyticsQueriesToday = 0);
 
 public sealed record DatabaseStatus(bool Reachable, string? ServerVersion, string? Error);
 

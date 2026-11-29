@@ -15,6 +15,10 @@ public sealed class YouTubeOptions
     [Required, Url]
     public string BaseUrl { get; set; } = "https://www.googleapis.com/youtube/v3/";
 
+    /// <summary>YouTube Analytics API v2, used with a channel's sign-in.</summary>
+    [Required, Url]
+    public string AnalyticsBaseUrl { get; set; } = "https://youtubeanalytics.googleapis.com/v2/";
+
     [Range(1, 50)]
     public int MaxSearchResults { get; set; } = 25;
 
@@ -43,6 +47,7 @@ public sealed class YouTubeOptions
         ["playlistItems.list"] = 1,
         ["commentThreads.list"] = 1,
         ["channelSections.list"] = 1,
+        ["youtubeAnalytics.reports"] = 0, // separate API with its own quota: counted, never charged to the Data API units
     };
 
     /// <summary>Retries for network errors, 5xx and rate limiting. Quota and key errors are never retried.</summary>
