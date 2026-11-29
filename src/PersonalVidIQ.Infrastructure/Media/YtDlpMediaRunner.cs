@@ -15,7 +15,7 @@ namespace PersonalVidIQ.Infrastructure.Media;
 /// only for a validated 11-character video id, and with a PATH that works even when Claude Desktop starts us
 /// with a minimal environment.
 /// </summary>
-public sealed class YtDlpMediaRunner(IOptions<MediaOptions> options, IProcessRunner processRunner) : IMediaToolRunner
+public sealed class YtDlpMediaRunner(IOptions<MediaOptions> options, IProcessRunner processRunner, string? tempRoot = null) : IMediaToolRunner
 {
     private const string InstallHint = "Install with: brew install yt-dlp ffmpeg";
     private const int MaxParallelFfmpeg = 4;
@@ -88,7 +88,7 @@ public sealed class YtDlpMediaRunner(IOptions<MediaOptions> options, IProcessRun
         var overallSeconds = _options.WatchTimeoutSeconds;
         using var overall = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         overall.CancelAfter(TimeSpan.FromSeconds(overallSeconds));
-        var folder = MediaTempFolder.Create();
+        var folder = MediaTempFolder.Create(tempRoot);
         try
         {
             var frames = await ExtractFramesAsync(id, timestamps, folder, overall.Token);

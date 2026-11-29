@@ -12,6 +12,7 @@ public sealed class YtDlpMediaRunnerTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "pvidiq-runner-" + Guid.NewGuid().ToString("N"));
     private readonly string _fakeBinary;
+    private readonly string _tempRoot;
     private readonly FakeProcessRunner _process = new();
 
     public YtDlpMediaRunnerTests()
@@ -19,6 +20,7 @@ public sealed class YtDlpMediaRunnerTests : IDisposable
         Directory.CreateDirectory(_dir);
         _fakeBinary = Path.Combine(_dir, "yt-dlp");
         File.WriteAllText(_fakeBinary, string.Empty);
+        _tempRoot = Path.Combine(_dir, "tmp");
     }
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
@@ -35,8 +37,8 @@ public sealed class YtDlpMediaRunnerTests : IDisposable
         }
     }
 
-    private YtDlpMediaRunner Create(string? ytDlpPath = null) =>
-        new(Options.Create(new MediaOptions { YtDlpPath = ytDlpPath ?? _fakeBinary, FfmpegPath = _fakeBinary }), _process);
+    private YtDlpMediaRunner Create(string? ytDlpPath = null, int watchTimeoutSeconds = 180) =>
+        new(Options.Create(new MediaOptions { YtDlpPath = ytDlpPath ?? _fakeBinary, FfmpegPath = _fakeBinary, WatchTimeoutSeconds = watchTimeoutSeconds }), _process, _tempRoot);
 
     private static string Fixture(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "media", name));
 
@@ -266,7 +268,8 @@ public sealed class YtDlpMediaRunnerTests : IDisposable
         Assert.Equal("scale=640:-2", Arg(ff[0], "-vf"));
         Assert.Equal("4", Arg(ff[0], "-q:v"));
         Assert.EndsWith("f0.jpg", ff[0].ArgumentList[^1], StringComparison.Ordinal);
-        Assert.False(Directory.Exists(Path.GetDirectoryName(ff[0].ArgumentList[^1])));
+        Assert.True(Directory.Exists(_tempRoot));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_tempRoot));
     }
 
     [Fact]
@@ -348,7 +351,9 @@ public sealed class YtDlpMediaRunnerTests : IDisposable
         var download = _process.Calls.Single(c => c.ArgumentList.Contains("wv*"));
         Assert.EndsWith("video.%(ext)s", Arg(download, "-o"), StringComparison.Ordinal);
         Assert.EndsWith("video.mp4", _process.Calls[^1].ArgumentList[_process.Calls[^1].ArgumentList.IndexOf("-i") + 1], StringComparison.Ordinal);
+        Assert.NotNull(folder);
         Assert.False(Directory.Exists(folder));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_tempRoot));
     }
 
     [Fact]
@@ -384,5 +389,40 @@ public sealed class YtDlpMediaRunnerTests : IDisposable
         await Assert.ThrowsAsync<YouTubeApiException>(() => Create().GetFramesAsync("dQw4w9WgXcQ", [10], TestContext.Current.CancellationToken));
 
         Assert.Single(_process.Calls);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_tempRoot));
+    }
+
+    private sealed class BlockingProcessRunner : IProcessRunner
+    {
+        public async Task<ProcessResult> RunAsync(ProcessStartInfo info, TimeSpan timeout, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return new ProcessResult(0, string.Empty, string.Empty, false);
+        }
+    }
+
+    private YtDlpMediaRunner CreateBlocking(int watchTimeoutSeconds) =>
+        new(Options.Create(new MediaOptions { YtDlpPath = _fakeBinary, FfmpegPath = _fakeBinary, WatchTimeoutSeconds = watchTimeoutSeconds }), new BlockingProcessRunner(), _tempRoot);
+
+    [Fact]
+    public async Task Frames_overall_timeout_reports_media_tool_failed_and_cleans_up()
+    {
+        var ex = await Assert.ThrowsAsync<YouTubeApiException>(
+            () => CreateBlocking(1).GetFramesAsync("dQw4w9WgXcQ", [10], TestContext.Current.CancellationToken));
+
+        Assert.Equal(YouTubeErrorKind.MediaToolFailed, ex.Kind);
+        Assert.Contains("timed out", ex.Message, StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_tempRoot));
+    }
+
+    [Fact]
+    public async Task Frames_caller_cancellation_propagates_as_cancellation()
+    {
+        using var cts = new CancellationTokenSource();
+        var task = CreateBlocking(180).GetFramesAsync("dQw4w9WgXcQ", [10], cts.Token);
+        await cts.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_tempRoot));
     }
 }
