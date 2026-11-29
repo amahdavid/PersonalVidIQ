@@ -1,0 +1,19 @@
+{
+  "id": "dQw4w9WgXcQ",
+  "title": "Una cancion de prueba",
+  "duration": 213,
+  "language": "es",
+  "is_live": false,
+  "live_status": "not_live",
+  "availability": "public",
+  "subtitles": {},
+  "automatic_captions": {
+    "es": [
+      { "ext": "json3", "url": "https://example.invalid/timedtext?lang=es&fmt=json3", "name": "Spanish" },
+      { "ext": "vtt", "url": "https://example.invalid/timedtext?lang=es&fmt=vtt", "name": "Spanish" }
+    ],
+    "en": [
+      { "ext": "json3", "url": "https://example.invalid/timedtext?lang=es&tlang=en&fmt=json3", "name": "English" }
+    ]
+  }
+}

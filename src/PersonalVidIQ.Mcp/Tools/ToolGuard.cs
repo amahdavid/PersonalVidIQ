@@ -41,6 +41,10 @@ internal static class ToolGuard
         YouTubeErrorKind.NotFound => "Not found",
         YouTubeErrorKind.InvalidInput => "Invalid input",
         YouTubeErrorKind.Transient => "YouTube temporarily unavailable",
+        YouTubeErrorKind.MediaToolMissing => "Media tool missing",
+        YouTubeErrorKind.MediaToolFailed => "Media tool failed",
+        YouTubeErrorKind.NoCaptions => "No captions",
+        YouTubeErrorKind.VideoUnavailable => "Video unavailable",
         _ => "YouTube error",
     };
 }

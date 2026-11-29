@@ -15,6 +15,7 @@ public sealed class SystemStatusService(
     IQuotaLedger quotaLedger,
     ICollectionStateStore collectionState,
     ICollectionRunLog runLog,
+    IMediaToolRunner mediaTools,
     TimeProvider timeProvider) : ISystemStatusService
 {
     public async Task<SystemStatus> GetStatusAsync(CancellationToken cancellationToken)
@@ -57,6 +58,13 @@ public sealed class SystemStatusService(
             quota = EmptyQuota(yt);
         }
 
+        var media = await mediaTools.GetStatusAsync(cancellationToken);
+        if (!media.YtDlpFound || !media.FfmpegFound)
+        {
+            var missing = string.Join(" and ", new[] { media.YtDlpFound ? null : "yt-dlp", media.FfmpegFound ? null : "ffmpeg" }.OfType<string>());
+            problems.Add($"{missing} not found, so transcripts and frames won't work. Install with: brew install yt-dlp ffmpeg");
+        }
+
         var version = typeof(SystemStatusService).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion?.Split('+')[0] ?? "unknown";
 
@@ -74,7 +82,8 @@ public sealed class SystemStatusService(
                 yt.SearchCacheHours,
                 yt.DailyQuotaUnits),
             quota,
-            problems);
+            problems,
+            media);
     }
 
     private async Task<CollectionStatus> CollectionAsync(DataCollectionOptions dc, CancellationToken cancellationToken)

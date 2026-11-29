@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using PersonalVidIQ.Application.Interfaces;
 using PersonalVidIQ.Application.Options;
+using PersonalVidIQ.Infrastructure.Media;
 using PersonalVidIQ.Infrastructure.Persistence;
 using PersonalVidIQ.Infrastructure.Status;
 using PersonalVidIQ.Infrastructure.YouTube;
@@ -28,6 +29,13 @@ public static class DependencyInjection
             .Bind(configuration.GetSection(DatabaseOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
+
+        services.AddOptions<MediaOptions>()
+            .Bind(configuration.GetSection(MediaOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton<IProcessRunner, ProcessRunner>();
+        services.AddSingleton<IMediaToolRunner, YtDlpMediaRunner>();
 
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IDatabaseProbe, NpgsqlDatabaseProbe>();

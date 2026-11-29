@@ -45,6 +45,16 @@ switch (command)
         builder.Services.AddPersonalVidIQMcpServer();
         using var host = builder.Build();
         await DatabaseStartup.PrepareAsync(host.Services, CancellationToken.None);
+        try
+        {
+            // Only folders over an hour old, so another running server keeps its in-use ones.
+            PersonalVidIQ.Infrastructure.Media.MediaTempFolder.CleanupStale(DateTimeOffset.UtcNow, TimeSpan.FromHours(1));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Media temp cleanup failed: {ex.Message}");
+        }
+
         await host.RunAsync();
         return 0;
     }

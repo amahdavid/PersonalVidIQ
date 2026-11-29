@@ -25,6 +25,18 @@ public enum YouTubeErrorKind
 
     /// <summary>Any other API error.</summary>
     Other,
+
+    /// <summary>yt-dlp or ffmpeg is not installed at the configured path.</summary>
+    MediaToolMissing,
+
+    /// <summary>yt-dlp or ffmpeg ran but failed or timed out.</summary>
+    MediaToolFailed,
+
+    /// <summary>The video has no usable captions.</summary>
+    NoCaptions,
+
+    /// <summary>The video is private, members-only, removed or otherwise not playable.</summary>
+    VideoUnavailable,
 }
 
 /// <summary>A YouTube Data API failure with a message that is safe to show the user (never contains the key).</summary>

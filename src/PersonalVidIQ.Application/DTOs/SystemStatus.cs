@@ -1,3 +1,5 @@
+using PersonalVidIQ.Application.Media;
+
 namespace PersonalVidIQ.Application.DTOs;
 
 public sealed record SystemStatus(
@@ -9,7 +11,8 @@ public sealed record SystemStatus(
     CollectionStatus? Collection,
     SettingsSummary Settings,
     QuotaUsage Quota,
-    IReadOnlyList<string> Problems);
+    IReadOnlyList<string> Problems,
+    MediaToolStatus? Media = null);
 
 public sealed record DatabaseStatus(bool Reachable, string? ServerVersion, string? Error);
 

@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 using PersonalVidIQ.Application.Collection;
 using PersonalVidIQ.Application.DTOs;
 using PersonalVidIQ.Application.Interfaces;
+using PersonalVidIQ.Application.Media;
 using PersonalVidIQ.Domain.Entities;
 using PersonalVidIQ.Application.Options;
 using PersonalVidIQ.Infrastructure.Persistence;
@@ -37,12 +38,22 @@ public sealed class SystemStatusServiceTests
         public Task<CollectionRun?> GetLastAsync(CancellationToken cancellationToken) => Task.FromResult<CollectionRun?>(null);
     }
 
+    private sealed class FakeMedia(MediaToolStatus status) : IMediaToolRunner
+    {
+        public Task<VideoMediaInfo> GetInfoAsync(string videoId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<string> DownloadCaptionJson3Async(string videoId, CaptionTrackInfo track, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<FrameImage>> GetFramesAsync(string videoId, IReadOnlyList<double> timestamps, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<MediaToolStatus> GetStatusAsync(CancellationToken cancellationToken) => Task.FromResult(status);
+    }
+
+    private static readonly MediaToolStatus MediaOk = new(true, "2026.11.01", true, "7.1");
+
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
     }
 
-    private static SystemStatusService Create(string? apiKey, DatabaseStatus db)
+    private static SystemStatusService Create(string? apiKey, DatabaseStatus db, MediaToolStatus? media = null)
     {
         var youTube = Options.Create(new YouTubeOptions { ApiKey = apiKey });
         var time = new FixedTime(new DateTimeOffset(2026, 11, 8, 12, 0, 0, TimeSpan.Zero));
@@ -54,6 +65,7 @@ public sealed class SystemStatusServiceTests
             new InMemoryQuotaLedger(youTube, time),
             new EmptyCollectionState(),
             new EmptyRunLog(),
+            new FakeMedia(media ?? MediaOk),
             time);
     }
 
@@ -98,5 +110,17 @@ public sealed class SystemStatusServiceTests
         Assert.Equal(180, status.Settings.ShortsMaxDurationSeconds);
         Assert.Equal(50, status.Settings.DailySearchCallCap);
         Assert.Equal(24, status.Settings.SearchCacheHours);
+    }
+
+    [Fact]
+    public async Task Status_lists_missing_media_tools_as_problem()
+    {
+        var status = await Create("key", new DatabaseStatus(true, "17.11", null), new MediaToolStatus(false, null, true, "7.1"))
+            .GetStatusAsync(TestContext.Current.CancellationToken);
+
+        var problem = Assert.Single(status.Problems);
+        Assert.Contains("yt-dlp", problem, StringComparison.Ordinal);
+        Assert.Contains("Install with: brew install yt-dlp ffmpeg", problem, StringComparison.Ordinal);
+        Assert.False(status.Media!.YtDlpFound);
     }
 }
