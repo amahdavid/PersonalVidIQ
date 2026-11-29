@@ -53,7 +53,7 @@ Integration tests need local Postgres (`brew services start postgresql@17`) and 
 
 ## MCP tools
 
-`get_status`, `search_youtube`, `get_channel`, `get_channel_videos`, `get_video`, `analyze_video`, `compare_videos`, `compare_channels`, `find_outliers`, `track_channel`, `untrack_channel`, `track_video`, `untrack_video`, `list_tracked`, `refresh_tracked`, `research_keyword`, `get_keyword_ideas`, `discover_trends`, `get_recent_uploads`, `get_video_idea_evidence`.
+`get_status`, `search_youtube`, `get_channel`, `get_channel_videos`, `get_video`, `analyze_video`, `compare_videos`, `compare_channels`, `find_outliers`, `track_channel`, `untrack_channel`, `track_video`, `untrack_video`, `list_tracked`, `refresh_tracked`, `research_keyword`, `get_keyword_ideas`, `discover_trends`, `get_recent_uploads`, `get_video_idea_evidence`, `get_video_comments`.
 
 - **Tool classes** (`src/PersonalVidIQ.Mcp/Tools`) only parse parameters and call a service through `ToolGuard.Run`, which turns `YouTubeApiException` into a readable `McpException`.
 - **Enums** serialize as snake_case strings.

@@ -213,6 +213,55 @@ public sealed class YouTubeDataClient(
         return videos;
     }
 
+    public async Task<CommentPage> GetCommentThreadsAsync(string videoId, CommentOrder order, string? pageToken, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(videoId))
+        {
+            throw new YouTubeApiException(YouTubeErrorKind.InvalidInput, "Video id is empty.");
+        }
+
+        var response = await GetAsync(
+            "commentThreads.list",
+            new Dictionary<string, string?>
+            {
+                ["part"] = "snippet,replies",
+                ["videoId"] = videoId.Trim(),
+                ["maxResults"] = "100",
+                ["order"] = order == CommentOrder.Time ? "time" : "relevance",
+                ["textFormat"] = "plainText",
+                ["pageToken"] = string.IsNullOrEmpty(pageToken) ? null : pageToken,
+            },
+            YouTubeJsonContext.Default.ListResponseCommentThreadItem,
+            cancellationToken);
+
+        var threads = (response.Items ?? [])
+            .Where(t => t.Snippet?.TopLevelComment is not null)
+            .Select(MapThread)
+            .ToList();
+        return new CommentPage(threads, response.NextPageToken);
+    }
+
+    private static CommentData MapThread(CommentThreadItem t)
+    {
+        var ownerChannelId = t.Snippet?.ChannelId;
+        var replies = (t.Replies?.Comments ?? []).Select(r => MapComment(r, ownerChannelId, 0, [])).ToList();
+        return MapComment(t.Snippet!.TopLevelComment!, ownerChannelId, t.Snippet.TotalReplyCount ?? replies.Count, replies);
+    }
+
+    private static CommentData MapComment(CommentItem c, string? ownerChannelId, int replyCount, IReadOnlyList<CommentData> replies)
+    {
+        var s = c.Snippet;
+        var author = s?.AuthorChannelId?.Value;
+        return new CommentData(
+            c.Id,
+            s?.TextDisplay ?? s?.TextOriginal ?? string.Empty,
+            s?.LikeCount ?? 0,
+            replyCount,
+            s?.PublishedAt?.ToUniversalTime() ?? default,
+            !string.IsNullOrEmpty(author) && string.Equals(author, ownerChannelId, StringComparison.Ordinal),
+            replies);
+    }
+
     private async Task<T> GetAsync<T>(
         string endpoint,
         IReadOnlyDictionary<string, string?> parameters,
@@ -321,6 +370,11 @@ public sealed class YouTubeDataClient(
         {
             return new YouTubeApiException(YouTubeErrorKind.QuotaExceeded,
                 "YouTube says today's API quota is used up. It resets at midnight Pacific Time.", reason);
+        }
+
+        if (reason is "commentsDisabled")
+        {
+            return new YouTubeApiException(YouTubeErrorKind.Other, "Comments are turned off for this video.", reason);
         }
 
         if (reason is "keyInvalid" || (code == 400 && message.Contains("API key", StringComparison.OrdinalIgnoreCase)))

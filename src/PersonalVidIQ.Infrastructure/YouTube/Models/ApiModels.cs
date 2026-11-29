@@ -63,6 +63,18 @@ internal sealed record PlaylistItemSnippet(string? Title);
 
 internal sealed record PlaylistItemContentDetails(string? VideoId, DateTimeOffset? VideoPublishedAt);
 
+internal sealed record CommentThreadItem(string Id, CommentThreadSnippet? Snippet, CommentThreadReplies? Replies);
+
+internal sealed record CommentThreadSnippet(string? ChannelId, CommentItem? TopLevelComment, int? TotalReplyCount);
+
+internal sealed record CommentThreadReplies(List<CommentItem>? Comments);
+
+internal sealed record CommentItem(string Id, CommentSnippet? Snippet);
+
+internal sealed record CommentSnippet(string? TextDisplay, string? TextOriginal, CommentAuthorChannel? AuthorChannelId, long? LikeCount, DateTimeOffset? PublishedAt);
+
+internal sealed record CommentAuthorChannel(string? Value);
+
 internal sealed record ErrorResponse(ErrorBody? Error);
 
 internal sealed record ErrorBody(int Code, string? Message, List<ErrorDetail>? Errors);
@@ -76,5 +88,6 @@ internal sealed record ErrorDetail(string? Reason, string? Domain, string? Messa
 [JsonSerializable(typeof(ListResponse<VideoItem>))]
 [JsonSerializable(typeof(ListResponse<SearchItem>))]
 [JsonSerializable(typeof(ListResponse<PlaylistItem>))]
+[JsonSerializable(typeof(ListResponse<CommentThreadItem>))]
 [JsonSerializable(typeof(ErrorResponse))]
 internal sealed partial class YouTubeJsonContext : JsonSerializerContext;

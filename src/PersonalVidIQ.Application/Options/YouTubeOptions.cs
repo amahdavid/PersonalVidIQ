@@ -41,6 +41,7 @@ public sealed class YouTubeOptions
         ["channels.list"] = 1,
         ["videos.list"] = 1,
         ["playlistItems.list"] = 1,
+        ["commentThreads.list"] = 1,
     };
 
     /// <summary>Retries for network errors, 5xx and rate limiting. Quota and key errors are never retried.</summary>

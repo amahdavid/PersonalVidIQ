@@ -134,6 +134,66 @@ public sealed class YouTubeDataClientTests
         Assert.Equal(3, Ledger.GetUsage().UnitsUsed);
     }
 
+    // ---- comments ----
+
+    [Fact]
+    public async Task Maps_comment_threads_and_replies()
+    {
+        _http.RespondFixture("commentThreads-page1");
+
+        var page = await CreateClient().GetCommentThreadsAsync("aaaaaaaaaaa", CommentOrder.Time, null, Ct);
+
+        Assert.Equal(100, page.Threads.Count);
+        Assert.Equal("PAGE2TOKEN", page.NextPageToken);
+        var first = page.Threads[0];
+        Assert.Equal("How did you edit this?", first.Text);
+        Assert.Equal(100, first.LikeCount);
+        Assert.Equal(2, first.ReplyCount);
+        Assert.Equal(2, first.Replies.Count);
+        Assert.False(first.IsFromVideoOwner);
+        Assert.Equal(new DateTimeOffset(2026, 11, 1, 10, 0, 0, TimeSpan.Zero), first.PublishedAtUtc);
+        Assert.True(page.Threads[1].IsFromVideoOwner);
+        Assert.False(first.Replies[0].IsFromVideoOwner);
+        Assert.True(first.Replies[1].IsFromVideoOwner);
+        Assert.Empty(page.Threads[2].Replies);
+
+        var query = Query(Assert.Single(_http.Requests));
+        Assert.Equal("snippet,replies", query["part"]);
+        Assert.Equal("100", query["maxResults"]);
+        Assert.Equal("plainText", query["textFormat"]);
+        Assert.Equal("time", query["order"]);
+        Assert.Equal("aaaaaaaaaaa", query["videoId"]);
+        Assert.False(query.ContainsKey("pageToken"));
+        Assert.EndsWith("/commentThreads", _http.Requests[0].AbsolutePath, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Records_one_unit_per_page()
+    {
+        _http.RespondFixture("commentThreads-page1").RespondFixture("commentThreads-page2");
+        var client = CreateClient();
+
+        var page1 = await client.GetCommentThreadsAsync("aaaaaaaaaaa", CommentOrder.Relevance, null, Ct);
+        var page2 = await client.GetCommentThreadsAsync("aaaaaaaaaaa", CommentOrder.Relevance, page1.NextPageToken, Ct);
+
+        Assert.Null(page2.NextPageToken);
+        Assert.Equal("PAGE2TOKEN", Query(_http.Requests[1])["pageToken"]);
+        Assert.Equal("relevance", Query(_http.Requests[0])["order"]);
+        Assert.Equal(2, Ledger.GetUsage().UnitsUsed);
+    }
+
+    [Fact]
+    public async Task Comments_disabled_maps_reason()
+    {
+        _http.RespondFixture("commentThreads-disabled-403", HttpStatusCode.Forbidden);
+
+        var ex = await Assert.ThrowsAsync<YouTubeApiException>(() => CreateClient().GetCommentThreadsAsync("aaaaaaaaaaa", CommentOrder.Relevance, null, Ct));
+
+        Assert.Equal(YouTubeErrorKind.Other, ex.Kind);
+        Assert.Equal("commentsDisabled", ex.Reason);
+        Assert.Single(_http.Requests);
+    }
+
     // ---- playlist ----
 
     [Fact]

@@ -23,4 +23,10 @@ public interface IYouTubeDataClient
 
     /// <summary>playlistItems.list over a channel's uploads playlist, newest first, paginated 50 per call (1 unit per call).</summary>
     Task<IReadOnlyList<PlaylistVideo>> GetPlaylistVideosAsync(string playlistId, int maxResults, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// commentThreads.list for one video, one page of up to 100 threads (1 unit), each with up to 5 replies.
+    /// A video with comments turned off throws <see cref="YouTubeApiException"/> (Other) with reason "commentsDisabled".
+    /// </summary>
+    Task<CommentPage> GetCommentThreadsAsync(string videoId, CommentOrder order, string? pageToken, CancellationToken cancellationToken);
 }

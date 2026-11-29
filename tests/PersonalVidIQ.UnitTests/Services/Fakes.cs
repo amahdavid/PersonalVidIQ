@@ -14,6 +14,14 @@ internal sealed class FakeYouTube : IYouTubeDataClient
     public Dictionary<string, List<string>> Playlists { get; } = new();
     public int Calls { get; private set; }
 
+    /// <summary>Comment threads per video, served 100 per page; page tokens are "page2", "page3", ...</summary>
+    public Dictionary<string, List<CommentData>> Comments { get; } = new();
+
+    /// <summary>Videos for which commentThreads.list answers commentsDisabled.</summary>
+    public HashSet<string> CommentsDisabled { get; } = [];
+
+    public List<(string VideoId, CommentOrder Order, string? PageToken)> CommentCalls { get; } = [];
+
     /// <summary>Playlists for which YouTube answers playlistNotFound (a channel that has never uploaded).</summary>
     public HashSet<string> MissingPlaylists { get; } = [];
 
@@ -46,6 +54,21 @@ internal sealed class FakeYouTube : IYouTubeDataClient
         Calls++;
         var found = videoIds.Where(Videos.ContainsKey).Select(id => Videos[id]).ToList();
         return Task.FromResult(new VideoBatch(found, videoIds.Where(id => !Videos.ContainsKey(id)).ToList()));
+    }
+
+    public Task<CommentPage> GetCommentThreadsAsync(string videoId, CommentOrder order, string? pageToken, CancellationToken cancellationToken)
+    {
+        Calls++;
+        CommentCalls.Add((videoId, order, pageToken));
+        if (CommentsDisabled.Contains(videoId))
+        {
+            throw new YouTubeApiException(YouTubeErrorKind.Other, "Comments are turned off for this video.", "commentsDisabled");
+        }
+
+        var all = Comments.TryGetValue(videoId, out var list) ? list : [];
+        var page = pageToken is null ? 1 : int.Parse(pageToken["page".Length..], System.Globalization.CultureInfo.InvariantCulture);
+        var threads = all.Skip((page - 1) * 100).Take(100).ToList();
+        return Task.FromResult(new CommentPage(threads, page * 100 < all.Count ? $"page{page + 1}" : null));
     }
 
     public Task<IReadOnlyList<PlaylistVideo>> GetPlaylistVideosAsync(string playlistId, int maxResults, CancellationToken cancellationToken)
