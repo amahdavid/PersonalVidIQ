@@ -253,4 +253,22 @@ public sealed class CollectionServiceTests(DatabaseFixture db) : IAsyncLifetime
         Assert.Equal("Succeeded", report.Status);
         Assert.Equal(1, report.VideosRefreshedByTier["new"]);
     }
+
+    [Fact]
+    public async Task Switching_to_a_higher_resolution_thumbnail_is_not_a_change()
+    {
+        await Tracking.TrackChannelAsync("@footballfacts", Ct);
+        Advance(TimeSpan.FromHours(3));
+        _thumbnails.Result = url => new ThumbnailFetch(false, "bytes-of-" + url, null); // each resolution hashes differently
+        await Collector.CollectAsync(new CollectRequest("test"), Ct);
+
+        Advance(TimeSpan.FromHours(3));
+        _youTube.Videos["newupload01"] = _youTube.Videos["newupload01"] with { ThumbnailUrl = "https://i.ytimg.com/vi/newupload01/maxresdefault.jpg" };
+        var report = await Collector.CollectAsync(new CollectRequest("test"), Ct);
+
+        var version = Assert.Single(await new VideoStore(db.Factory, _time).GetVersionsAsync("newupload01", Ct));
+        Assert.Equal("https://i.ytimg.com/vi/newupload01/maxresdefault.jpg", version.ThumbnailUrl);
+        Assert.Equal("bytes-of-https://i.ytimg.com/vi/newupload01/maxresdefault.jpg", version.ThumbnailHash);
+        Assert.Contains(report.Notes, n => n.Contains("0 thumbnail changes", StringComparison.Ordinal));
+    }
 }

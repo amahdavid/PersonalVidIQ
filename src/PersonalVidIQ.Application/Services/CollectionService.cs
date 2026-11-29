@@ -244,14 +244,14 @@ public sealed class CollectionService(
                         }
 
                         var latest = versions[^1];
-                        var etag = string.Equals(latest.ThumbnailUrl, video.ThumbnailUrl, StringComparison.Ordinal) ? latest.ThumbnailETag : null;
+                        var etag = string.Equals(latest.ThumbnailHashUrl, video.ThumbnailUrl, StringComparison.Ordinal) ? latest.ThumbnailETag : null;
                         var fetch = await thumbnails.FetchAsync(video.ThumbnailUrl!, etag, ct);
                         if (fetch.NotModified || fetch.Hash is null)
                         {
                             return;
                         }
 
-                        if (await videoStore.SetThumbnailHashAsync(video.Id, fetch.Hash, fetch.ETag, video.RetrievedAtUtc, ct))
+                        if (await videoStore.SetThumbnailHashAsync(video.Id, video.ThumbnailUrl!, fetch.Hash, fetch.ETag, video.RetrievedAtUtc, ct))
                         {
                             Interlocked.Increment(ref changed);
                         }

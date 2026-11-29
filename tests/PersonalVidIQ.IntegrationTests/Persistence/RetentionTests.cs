@@ -144,7 +144,8 @@ public sealed class RetentionTests(DatabaseFixture db) : IAsyncLifetime
         await using (var ctx = await db.Factory.CreateDbContextAsync(Ct))
         {
             // Make the version young enough to survive its own purge, so only the cascade can remove it.
-            await ctx.VideoMetadataVersions.ExecuteUpdateAsync(s => s.SetProperty(v => v.CapturedAtUtc, _time.GetUtcNow()), Ct);
+            await ctx.VideoMetadataVersions.ExecuteUpdateAsync(
+                s => s.SetProperty(v => v.CapturedAtUtc, _time.GetUtcNow()).SetProperty(v => v.LastConfirmedAtUtc, _time.GetUtcNow()), Ct);
         }
 
         var result = await new RetentionService(db.Factory, Options.Create(new DataCollectionOptions()), MediaOptionsFor(), _time, NullLogger<RetentionService>.Instance).PurgeAsync(Ct);
@@ -152,6 +153,55 @@ public sealed class RetentionTests(DatabaseFixture db) : IAsyncLifetime
         Assert.Equal(1, result.StaleVideosDeleted);
         await using var check = await db.Factory.CreateDbContextAsync(Ct);
         Assert.Equal(0, await check.VideoMetadataVersions.CountAsync(Ct));
+    }
+
+    private RetentionService Retention() =>
+        new(db.Factory, Options.Create(new DataCollectionOptions()), MediaOptionsFor(), _time, NullLogger<RetentionService>.Instance);
+
+    [Fact]
+    public async Task Old_but_recently_confirmed_latest_version_survives_and_later_changes_compare_against_it()
+    {
+        var videos = new VideoStore(db.Factory, _time);
+        await videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now.AddDays(-40))], TrackingSource.Manual, Ct);
+        await videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now.AddDays(-1))], null, Ct); // unchanged: confirms it
+
+        var result = await Retention().PurgeAsync(Ct);
+
+        Assert.Equal(0, result.MetadataVersionsDeleted);
+        var baseline = Assert.Single(await videos.GetVersionsAsync("aaaaaaaaaaa", Ct));
+        Assert.Equal(TestData.Now.AddDays(-40), baseline.CapturedAtUtc);
+
+        await videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now) with { Title = "Renamed" }], null, Ct);
+        var versions = await videos.GetVersionsAsync("aaaaaaaaaaa", Ct);
+        Assert.Equal(2, versions.Count);
+        Assert.Equal(PersonalVidIQ.Application.Analytics.MetadataChange.Title,
+            PersonalVidIQ.Application.Analytics.MetadataChangeDetector.Compare(versions[0], versions[1]));
+    }
+
+    [Fact]
+    public async Task Superseded_version_older_than_the_cutoff_is_purged_but_the_latest_is_kept()
+    {
+        var videos = new VideoStore(db.Factory, _time);
+        await videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now.AddDays(-50))], TrackingSource.Manual, Ct);
+        await videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now.AddDays(-40)) with { Title = "Renamed" }], null, Ct);
+        await videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now.AddDays(-1)) with { Title = "Renamed" }], null, Ct);
+
+        var result = await Retention().PurgeAsync(Ct);
+
+        Assert.Equal(1, result.MetadataVersionsDeleted);
+        Assert.Equal("Renamed", Assert.Single(await videos.GetVersionsAsync("aaaaaaaaaaa", Ct)).Title);
+    }
+
+    [Fact]
+    public async Task Latest_version_not_confirmed_for_40_days_is_purged()
+    {
+        var videos = new VideoStore(db.Factory, _time);
+        await videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now.AddDays(-40))], TrackingSource.Manual, Ct);
+
+        var result = await Retention().PurgeAsync(Ct);
+
+        Assert.Equal(1, result.MetadataVersionsDeleted);
+        Assert.Empty(await videos.GetVersionsAsync("aaaaaaaaaaa", Ct));
     }
 
     private static Transcript NewTranscript(string videoId, DateTimeOffset fetched) => new()

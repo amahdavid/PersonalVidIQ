@@ -461,6 +461,10 @@ namespace PersonalVidIQ.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("description_hash");
 
+                    b.Property<DateTimeOffset>("LastConfirmedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_confirmed_at_utc");
+
                     b.Property<string>("TagsHash")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -476,6 +480,10 @@ namespace PersonalVidIQ.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
                         .HasColumnName("thumbnail_hash");
+
+                    b.Property<string>("ThumbnailHashUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("thumbnail_hash_url");
 
                     b.Property<string>("ThumbnailUrl")
                         .HasColumnType("text")

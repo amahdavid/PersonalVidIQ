@@ -29,7 +29,7 @@ public sealed class VideoStore(IDbContextFactory<PersonalVidIQDbContext> context
             var channels = await db.Channels.Where(c => channelIds.Contains(c.YouTubeChannelId))
                 .ToDictionaryAsync(c => c.YouTubeChannelId, c => c.Id, StringComparer.Ordinal, cancellationToken);
             var existingKeys = existing.Values.Select(v => v.Id).ToList();
-            var latestVersions = await db.VideoMetadataVersions.AsNoTracking()
+            var latestVersions = await db.VideoMetadataVersions // tracked: unchanged ones get confirmed in place
                 .Where(m => existingKeys.Contains(m.VideoId))
                 .GroupBy(m => m.VideoId)
                 .Select(g => g.OrderByDescending(m => m.CapturedAtUtc).ThenByDescending(m => m.Id).First())
@@ -66,7 +66,7 @@ public sealed class VideoStore(IDbContextFactory<PersonalVidIQDbContext> context
 
                 video.LastRefreshedAtUtc = data.RetrievedAtUtc;
                 video.UpdatedAtUtc = now;
-                AddVersionIfChanged(db, video, data, video.Id == 0 ? null : latestVersions.GetValueOrDefault(video.Id));
+                RecordVersion(db, video, data, video.Id == 0 ? null : latestVersions.GetValueOrDefault(video.Id));
                 result.Add(video);
             }
 
@@ -83,11 +83,13 @@ public sealed class VideoStore(IDbContextFactory<PersonalVidIQDbContext> context
     }
 
     /// <summary>
-    /// Adds a metadata version on first sight or when the title, description, tags or thumbnail URL changed. Lives in the
+    /// Adds a metadata version on first sight or when the title, description, tags or thumbnail changed. Lives in the
     /// same SaveChanges as the video, so the unique-violation retry never double-inserts. The thumbnail image hash and ETag
-    /// carry forward while the URL stays the same (a new URL is a different image, so its hash starts empty).
+    /// carry forward while the URL points at the same thumbnail (a resolution variant counts as the same; a different
+    /// thumbnail URL is a different image, so its hash starts empty). When nothing changed, the latest version is stamped
+    /// as confirmed (so retention keeps it) and takes the current URL in place if only the resolution variant moved.
     /// </summary>
-    private static void AddVersionIfChanged(PersonalVidIQDbContext db, Video video, VideoData data, VideoMetadataVersion? previous)
+    private static void RecordVersion(PersonalVidIQDbContext db, Video video, VideoData data, VideoMetadataVersion? previous)
     {
         var current = new VideoMetadataVersion
         {
@@ -97,17 +99,26 @@ public sealed class VideoStore(IDbContextFactory<PersonalVidIQDbContext> context
             TagsHash = MetadataChangeDetector.HashTags(data.Tags),
             ThumbnailUrl = data.ThumbnailUrl,
             CapturedAtUtc = data.RetrievedAtUtc,
+            LastConfirmedAtUtc = data.RetrievedAtUtc,
         };
 
-        if (previous is not null && string.Equals(previous.ThumbnailUrl, current.ThumbnailUrl, StringComparison.Ordinal))
+        if (previous is not null && MetadataChangeDetector.SameThumbnail(previous.ThumbnailUrl, current.ThumbnailUrl))
         {
             current.ThumbnailHash = previous.ThumbnailHash;
             current.ThumbnailETag = previous.ThumbnailETag;
+            current.ThumbnailHashUrl = previous.ThumbnailHashUrl;
         }
 
-        if (MetadataChangeDetector.Compare(previous, current) != MetadataChange.None)
+        if (previous is null || MetadataChangeDetector.Compare(previous, current) != MetadataChange.None)
         {
             db.VideoMetadataVersions.Add(current);
+            return;
+        }
+
+        previous.ThumbnailUrl = current.ThumbnailUrl;
+        if (data.RetrievedAtUtc > previous.LastConfirmedAtUtc)
+        {
+            previous.LastConfirmedAtUtc = data.RetrievedAtUtc;
         }
     }
 
@@ -120,7 +131,8 @@ public sealed class VideoStore(IDbContextFactory<PersonalVidIQDbContext> context
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<bool> SetThumbnailHashAsync(string youTubeVideoId, string hash, string? etag, DateTimeOffset seenAtUtc, CancellationToken cancellationToken)
+    public async Task<bool> SetThumbnailHashAsync(
+        string youTubeVideoId, string url, string hash, string? etag, DateTimeOffset seenAtUtc, CancellationToken cancellationToken)
     {
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
         var latest = await db.VideoMetadataVersions
@@ -132,23 +144,29 @@ public sealed class VideoStore(IDbContextFactory<PersonalVidIQDbContext> context
             return false;
         }
 
-        if (latest.ThumbnailHash is null)
+        if (seenAtUtc > latest.LastConfirmedAtUtc)
         {
-            // First hash for this URL: a baseline, not a change.
+            latest.LastConfirmedAtUtc = seenAtUtc;
+        }
+
+        if (latest.ThumbnailHash is null || !string.Equals(latest.ThumbnailHashUrl, url, StringComparison.Ordinal))
+        {
+            // First hash for this exact URL (including a new resolution variant of the same thumbnail): a baseline, not a change.
             latest.ThumbnailHash = hash;
             latest.ThumbnailETag = etag;
+            latest.ThumbnailHashUrl = url;
             await db.SaveChangesAsync(cancellationToken);
             return false;
         }
 
         if (string.Equals(latest.ThumbnailHash, hash, StringComparison.Ordinal))
         {
-            if (etag is not null && !string.Equals(latest.ThumbnailETag, etag, StringComparison.Ordinal))
+            if (etag is not null)
             {
                 latest.ThumbnailETag = etag;
-                await db.SaveChangesAsync(cancellationToken);
             }
 
+            await db.SaveChangesAsync(cancellationToken);
             return false;
         }
 
@@ -169,7 +187,9 @@ public sealed class VideoStore(IDbContextFactory<PersonalVidIQDbContext> context
                 ThumbnailUrl = latest.ThumbnailUrl,
                 ThumbnailHash = hash,
                 ThumbnailETag = etag,
+                ThumbnailHashUrl = url,
                 CapturedAtUtc = seenAtUtc,
+                LastConfirmedAtUtc = seenAtUtc,
             });
         }
 

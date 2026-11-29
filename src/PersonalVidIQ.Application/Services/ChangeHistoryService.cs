@@ -108,7 +108,7 @@ public sealed class ChangeHistoryService(
             change.HasFlag(MetadataChange.Title) ? new TitleChange(previous.Title, current.Title) : null,
             change.HasFlag(MetadataChange.Thumbnail)
                 ? new ThumbnailChange(previous.ThumbnailUrl, current.ThumbnailUrl,
-                    MetadataChangeDetector.ImageChanged(previous, current) ? "image changed" : "URL changed")
+                    MetadataChangeDetector.SameThumbnail(previous.ThumbnailUrl, current.ThumbnailUrl) ? "image changed" : "URL changed")
                 : null,
             change.HasFlag(MetadataChange.Description),
             change.HasFlag(MetadataChange.Tags),

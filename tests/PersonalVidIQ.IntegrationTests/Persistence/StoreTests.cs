@@ -169,7 +169,7 @@ public sealed class StoreTests(DatabaseFixture db) : IAsyncLifetime
     public async Task Changed_title_adds_a_version_and_carries_the_thumbnail_hash_forward()
     {
         await Videos.UpsertAsync([TestData.Video("aaaaaaaaaaa"), TestData.Video("bbbbbbbbbbb")], TrackingSource.Manual, Ct);
-        Assert.False(await Videos.SetThumbnailHashAsync("aaaaaaaaaaa", "hash1", "\"e1\"", TestData.Now, Ct)); // fills the baseline
+        Assert.False(await Videos.SetThumbnailHashAsync("aaaaaaaaaaa", Thumb("aaaaaaaaaaa"), "hash1", "\"e1\"", TestData.Now, Ct)); // fills the baseline
 
         _time.Advance(TimeSpan.FromHours(3));
         var later = _time.GetUtcNow();
@@ -188,11 +188,11 @@ public sealed class StoreTests(DatabaseFixture db) : IAsyncLifetime
     public async Task New_thumbnail_hash_adds_a_version_and_same_hash_does_not()
     {
         await Videos.UpsertAsync([TestData.Video("aaaaaaaaaaa")], TrackingSource.Manual, Ct);
-        Assert.False(await Videos.SetThumbnailHashAsync("aaaaaaaaaaa", "hash1", null, TestData.Now, Ct));
-        Assert.False(await Videos.SetThumbnailHashAsync("aaaaaaaaaaa", "hash1", null, TestData.Now.AddHours(3), Ct));
+        Assert.False(await Videos.SetThumbnailHashAsync("aaaaaaaaaaa", Thumb("aaaaaaaaaaa"), "hash1", null, TestData.Now, Ct));
+        Assert.False(await Videos.SetThumbnailHashAsync("aaaaaaaaaaa", Thumb("aaaaaaaaaaa"), "hash1", null, TestData.Now.AddHours(3), Ct));
         Assert.Single(await Videos.GetVersionsAsync("aaaaaaaaaaa", Ct));
 
-        Assert.True(await Videos.SetThumbnailHashAsync("aaaaaaaaaaa", "hash2", "\"e2\"", TestData.Now.AddHours(6), Ct));
+        Assert.True(await Videos.SetThumbnailHashAsync("aaaaaaaaaaa", Thumb("aaaaaaaaaaa"), "hash2", "\"e2\"", TestData.Now.AddHours(6), Ct));
 
         var versions = await Videos.GetVersionsAsync("aaaaaaaaaaa", Ct);
         Assert.Equal(2, versions.Count);
@@ -200,6 +200,44 @@ public sealed class StoreTests(DatabaseFixture db) : IAsyncLifetime
         Assert.Equal("\"e2\"", versions[1].ThumbnailETag);
         Assert.Equal(versions[0].Title, versions[1].Title);
         Assert.Equal(TestData.Now.AddHours(6), versions[1].CapturedAtUtc);
-        Assert.False(await Videos.SetThumbnailHashAsync("zzzzzzzzzzz", "hash1", null, TestData.Now, Ct)); // not stored
+        Assert.False(await Videos.SetThumbnailHashAsync("zzzzzzzzzzz", Thumb("zzzzzzzzzzz"), "hash1", null, TestData.Now, Ct)); // not stored
+    }
+
+    private static string Thumb(string id, string variant = "hqdefault") => $"https://i.ytimg.com/vi/{id}/{variant}.jpg";
+
+    [Fact]
+    public async Task Unchanged_upsert_confirms_the_latest_version()
+    {
+        await Videos.UpsertAsync([TestData.Video("aaaaaaaaaaa")], null, Ct);
+        var later = TestData.Now.AddDays(3);
+        await Videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: later)], null, Ct);
+
+        var version = Assert.Single(await Videos.GetVersionsAsync("aaaaaaaaaaa", Ct));
+        Assert.Equal(TestData.Now, version.CapturedAtUtc);
+        Assert.Equal(later, version.LastConfirmedAtUtc);
+    }
+
+    [Fact]
+    public async Task Resolution_variant_change_updates_the_url_in_place_and_rebaselines_the_hash()
+    {
+        await Videos.UpsertAsync([TestData.Video("aaaaaaaaaaa")], TrackingSource.Manual, Ct);
+        await Videos.SetThumbnailHashAsync("aaaaaaaaaaa", Thumb("aaaaaaaaaaa"), "hash-hq", "\"e1\"", TestData.Now, Ct);
+
+        var later = TestData.Now.AddHours(3);
+        await Videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: later) with { ThumbnailUrl = Thumb("aaaaaaaaaaa", "maxresdefault") }], null, Ct);
+
+        var version = Assert.Single(await Videos.GetVersionsAsync("aaaaaaaaaaa", Ct));
+        Assert.Equal(Thumb("aaaaaaaaaaa", "maxresdefault"), version.ThumbnailUrl);
+        Assert.Equal("hash-hq", version.ThumbnailHash); // carried across the variant change
+        Assert.Equal(later, version.LastConfirmedAtUtc);
+
+        // The bigger image hashes differently; that is a new baseline for the new URL, not a thumbnail change.
+        Assert.False(await Videos.SetThumbnailHashAsync("aaaaaaaaaaa", Thumb("aaaaaaaaaaa", "maxresdefault"), "hash-maxres", "\"e2\"", later, Ct));
+        version = Assert.Single(await Videos.GetVersionsAsync("aaaaaaaaaaa", Ct));
+        Assert.Equal("hash-maxres", version.ThumbnailHash);
+
+        // A real image change under the new URL is still detected.
+        Assert.True(await Videos.SetThumbnailHashAsync("aaaaaaaaaaa", Thumb("aaaaaaaaaaa", "maxresdefault"), "hash-new", null, later.AddHours(3), Ct));
+        Assert.Equal(2, (await Videos.GetVersionsAsync("aaaaaaaaaaa", Ct)).Count);
     }
 }

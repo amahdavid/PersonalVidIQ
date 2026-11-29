@@ -139,7 +139,7 @@ internal sealed class FakeVideoStore : IVideoStore
     public Task<IReadOnlyList<VideoMetadataVersion>> GetVersionsAsync(string youTubeVideoId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<VideoMetadataVersion>>(Versions.TryGetValue(youTubeVideoId, out var list) ? list.OrderBy(v => v.CapturedAtUtc).ToList() : []);
 
-    public Task<bool> SetThumbnailHashAsync(string youTubeVideoId, string hash, string? etag, DateTimeOffset seenAtUtc, CancellationToken cancellationToken) =>
+    public Task<bool> SetThumbnailHashAsync(string youTubeVideoId, string url, string hash, string? etag, DateTimeOffset seenAtUtc, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
     public Task<IReadOnlyList<Video>> UpsertAsync(IReadOnlyCollection<VideoData> videos, TrackingSource? trackAs, CancellationToken cancellationToken) => throw new NotSupportedException();
