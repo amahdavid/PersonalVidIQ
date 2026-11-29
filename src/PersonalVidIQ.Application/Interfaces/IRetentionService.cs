@@ -14,7 +14,8 @@ public sealed record RetentionResult(
     int SearchCacheEntriesDeleted,
     int QuotaRowsDeleted,
     int TranscriptsDeleted,
+    int MetadataVersionsDeleted,
     DateTimeOffset RanAtUtc)
 {
-    public int Total => VideoSnapshotsDeleted + ChannelSnapshotsDeleted + StaleVideosDeleted + StaleChannelsDeleted + SearchCacheEntriesDeleted + QuotaRowsDeleted + TranscriptsDeleted;
+    public int Total => VideoSnapshotsDeleted + ChannelSnapshotsDeleted + StaleVideosDeleted + StaleChannelsDeleted + SearchCacheEntriesDeleted + QuotaRowsDeleted + TranscriptsDeleted + MetadataVersionsDeleted;
 }

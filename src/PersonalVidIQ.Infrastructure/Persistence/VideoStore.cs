@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using PersonalVidIQ.Application.Analytics;
 using PersonalVidIQ.Application.DTOs.YouTube;
 using PersonalVidIQ.Application.Interfaces;
 using PersonalVidIQ.Domain.Entities;
@@ -27,6 +28,12 @@ public sealed class VideoStore(IDbContextFactory<PersonalVidIQDbContext> context
             var existing = await db.Videos.Where(v => ids.Contains(v.YouTubeVideoId)).ToDictionaryAsync(v => v.YouTubeVideoId, StringComparer.Ordinal, cancellationToken);
             var channels = await db.Channels.Where(c => channelIds.Contains(c.YouTubeChannelId))
                 .ToDictionaryAsync(c => c.YouTubeChannelId, c => c.Id, StringComparer.Ordinal, cancellationToken);
+            var existingKeys = existing.Values.Select(v => v.Id).ToList();
+            var latestVersions = await db.VideoMetadataVersions.AsNoTracking()
+                .Where(m => existingKeys.Contains(m.VideoId))
+                .GroupBy(m => m.VideoId)
+                .Select(g => g.OrderByDescending(m => m.CapturedAtUtc).ThenByDescending(m => m.Id).First())
+                .ToDictionaryAsync(m => m.VideoId, cancellationToken);
 
             var result = new List<Video>(byId.Count);
             foreach (var data in byId.Values)
@@ -59,6 +66,7 @@ public sealed class VideoStore(IDbContextFactory<PersonalVidIQDbContext> context
 
                 video.LastRefreshedAtUtc = data.RetrievedAtUtc;
                 video.UpdatedAtUtc = now;
+                AddVersionIfChanged(db, video, data, video.Id == 0 ? null : latestVersions.GetValueOrDefault(video.Id));
                 result.Add(video);
             }
 
@@ -72,6 +80,101 @@ public sealed class VideoStore(IDbContextFactory<PersonalVidIQDbContext> context
                 // Another process inserted one of these first; retry as updates.
             }
         }
+    }
+
+    /// <summary>
+    /// Adds a metadata version on first sight or when the title, description, tags or thumbnail URL changed. Lives in the
+    /// same SaveChanges as the video, so the unique-violation retry never double-inserts. The thumbnail image hash and ETag
+    /// carry forward while the URL stays the same (a new URL is a different image, so its hash starts empty).
+    /// </summary>
+    private static void AddVersionIfChanged(PersonalVidIQDbContext db, Video video, VideoData data, VideoMetadataVersion? previous)
+    {
+        var current = new VideoMetadataVersion
+        {
+            Video = video,
+            Title = data.Title,
+            DescriptionHash = MetadataChangeDetector.HashText(data.Description),
+            TagsHash = MetadataChangeDetector.HashTags(data.Tags),
+            ThumbnailUrl = data.ThumbnailUrl,
+            CapturedAtUtc = data.RetrievedAtUtc,
+        };
+
+        if (previous is not null && string.Equals(previous.ThumbnailUrl, current.ThumbnailUrl, StringComparison.Ordinal))
+        {
+            current.ThumbnailHash = previous.ThumbnailHash;
+            current.ThumbnailETag = previous.ThumbnailETag;
+        }
+
+        if (MetadataChangeDetector.Compare(previous, current) != MetadataChange.None)
+        {
+            db.VideoMetadataVersions.Add(current);
+        }
+    }
+
+    public async Task<IReadOnlyList<VideoMetadataVersion>> GetVersionsAsync(string youTubeVideoId, CancellationToken cancellationToken)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        return await db.VideoMetadataVersions.AsNoTracking()
+            .Where(m => m.Video!.YouTubeVideoId == youTubeVideoId)
+            .OrderBy(m => m.CapturedAtUtc).ThenBy(m => m.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<bool> SetThumbnailHashAsync(string youTubeVideoId, string hash, string? etag, DateTimeOffset seenAtUtc, CancellationToken cancellationToken)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var latest = await db.VideoMetadataVersions
+            .Where(m => m.Video!.YouTubeVideoId == youTubeVideoId)
+            .OrderByDescending(m => m.CapturedAtUtc).ThenByDescending(m => m.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (latest is null)
+        {
+            return false;
+        }
+
+        if (latest.ThumbnailHash is null)
+        {
+            // First hash for this URL: a baseline, not a change.
+            latest.ThumbnailHash = hash;
+            latest.ThumbnailETag = etag;
+            await db.SaveChangesAsync(cancellationToken);
+            return false;
+        }
+
+        if (string.Equals(latest.ThumbnailHash, hash, StringComparison.Ordinal))
+        {
+            if (etag is not null && !string.Equals(latest.ThumbnailETag, etag, StringComparison.Ordinal))
+            {
+                latest.ThumbnailETag = etag;
+                await db.SaveChangesAsync(cancellationToken);
+            }
+
+            return false;
+        }
+
+        if (latest.CapturedAtUtc >= seenAtUtc)
+        {
+            // The latest version came from this same refresh (say, a title change) with the old hash carried forward.
+            latest.ThumbnailHash = hash;
+            latest.ThumbnailETag = etag;
+        }
+        else
+        {
+            db.VideoMetadataVersions.Add(new VideoMetadataVersion
+            {
+                VideoId = latest.VideoId,
+                Title = latest.Title,
+                DescriptionHash = latest.DescriptionHash,
+                TagsHash = latest.TagsHash,
+                ThumbnailUrl = latest.ThumbnailUrl,
+                ThumbnailHash = hash,
+                ThumbnailETag = etag,
+                CapturedAtUtc = seenAtUtc,
+            });
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
     }
 
     public async Task<Video?> FindAsync(string youTubeVideoId, CancellationToken cancellationToken)

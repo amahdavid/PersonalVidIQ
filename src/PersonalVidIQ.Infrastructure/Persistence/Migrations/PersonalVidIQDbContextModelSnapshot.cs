@@ -442,6 +442,64 @@ namespace PersonalVidIQ.Infrastructure.Persistence.Migrations
                     b.ToTable("videos", (string)null);
                 });
 
+            modelBuilder.Entity("PersonalVidIQ.Domain.Entities.VideoMetadataVersion", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CapturedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("captured_at_utc");
+
+                    b.Property<string>("DescriptionHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("description_hash");
+
+                    b.Property<string>("TagsHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("tags_hash");
+
+                    b.Property<string>("ThumbnailETag")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("thumbnail_etag");
+
+                    b.Property<string>("ThumbnailHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("thumbnail_hash");
+
+                    b.Property<string>("ThumbnailUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("thumbnail_url");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("title");
+
+                    b.Property<long>("VideoId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("video_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_video_metadata_versions");
+
+                    b.HasIndex("VideoId", "CapturedAtUtc")
+                        .HasDatabaseName("ix_video_metadata_versions_video_id_captured_at_utc");
+
+                    b.ToTable("video_metadata_versions", (string)null);
+                });
+
             modelBuilder.Entity("PersonalVidIQ.Domain.Entities.VideoSnapshot", b =>
                 {
                     b.Property<long>("Id")
@@ -511,6 +569,18 @@ namespace PersonalVidIQ.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_videos_channels_channel_id");
 
                     b.Navigation("Channel");
+                });
+
+            modelBuilder.Entity("PersonalVidIQ.Domain.Entities.VideoMetadataVersion", b =>
+                {
+                    b.HasOne("PersonalVidIQ.Domain.Entities.Video", "Video")
+                        .WithMany()
+                        .HasForeignKey("VideoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_video_metadata_versions_videos_video_id");
+
+                    b.Navigation("Video");
                 });
 
             modelBuilder.Entity("PersonalVidIQ.Domain.Entities.VideoSnapshot", b =>

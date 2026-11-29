@@ -6,7 +6,7 @@ using PersonalVidIQ.Application.Interfaces;
 namespace PersonalVidIQ.Mcp.Tools;
 
 [McpServerToolType]
-public sealed class VideoTools(IResearchService research, IVideoAnalysisService analysis)
+public sealed class VideoTools(IResearchService research, IVideoAnalysisService analysis, IChangeHistoryService changeHistory)
 {
     private const string VideoParam = "Video id or URL (watch?v=, youtu.be/, /shorts/).";
 
@@ -47,4 +47,12 @@ public sealed class VideoTools(IResearchService research, IVideoAnalysisService 
         ToolGuard.Run(() => analysis.FindOutliersAsync(
             new OutlierQuery(channel, publishedWithinDays ?? 30, ChannelTools.ParseFormat(format), maxVideos ?? 50, minRatio ?? 1.5),
             cancellationToken));
+
+    [McpServerTool(Name = "get_video_change_history", Title = "Get title/thumbnail change history", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description("Title, thumbnail, description and tag changes PersonalVidIQ has seen for a stored video (only since it was first stored, and at most 30 days back), " +
+                 "with views/day before and after each title or thumbnail change. Thumbnail changes are only detected for tracked videos. No quota.")]
+    public Task<ChangeHistoryReport> GetVideoChangeHistory(
+        [Description(VideoParam)] string video,
+        CancellationToken cancellationToken = default) =>
+        ToolGuard.Run(() => changeHistory.GetHistoryAsync(video, cancellationToken));
 }

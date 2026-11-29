@@ -119,6 +119,41 @@ public sealed class RetentionTests(DatabaseFixture db) : IAsyncLifetime
         Assert.Equal(1, result.TranscriptsDeleted);
     }
 
+    [Fact]
+    public async Task Metadata_versions_older_than_the_retention_days_are_purged()
+    {
+        var options = Options.Create(new DataCollectionOptions { SnapshotRetentionDays = 7 });
+        var videos = new VideoStore(db.Factory, _time);
+        await videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now.AddDays(-10))], TrackingSource.Manual, Ct);
+        await videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now.AddDays(-2)) with { Title = "Renamed" }], null, Ct);
+        Assert.Equal(2, (await videos.GetVersionsAsync("aaaaaaaaaaa", Ct)).Count);
+
+        var result = await new RetentionService(db.Factory, options, MediaOptionsFor(), _time, NullLogger<RetentionService>.Instance).PurgeAsync(Ct);
+
+        Assert.Equal(1, result.MetadataVersionsDeleted);
+        Assert.Equal(1, result.Total);
+        Assert.Equal("Renamed", Assert.Single(await videos.GetVersionsAsync("aaaaaaaaaaa", Ct)).Title);
+    }
+
+    [Fact]
+    public async Task Purging_a_stale_untracked_video_removes_its_versions()
+    {
+        var videos = new VideoStore(db.Factory, _time);
+        await videos.UpsertAsync([TestData.Video("untracked01")], null, Ct);
+        _time.Advance(TimeSpan.FromDays(31));
+        await using (var ctx = await db.Factory.CreateDbContextAsync(Ct))
+        {
+            // Make the version young enough to survive its own purge, so only the cascade can remove it.
+            await ctx.VideoMetadataVersions.ExecuteUpdateAsync(s => s.SetProperty(v => v.CapturedAtUtc, _time.GetUtcNow()), Ct);
+        }
+
+        var result = await new RetentionService(db.Factory, Options.Create(new DataCollectionOptions()), MediaOptionsFor(), _time, NullLogger<RetentionService>.Instance).PurgeAsync(Ct);
+
+        Assert.Equal(1, result.StaleVideosDeleted);
+        await using var check = await db.Factory.CreateDbContextAsync(Ct);
+        Assert.Equal(0, await check.VideoMetadataVersions.CountAsync(Ct));
+    }
+
     private static Transcript NewTranscript(string videoId, DateTimeOffset fetched) => new()
     {
         VideoId = videoId,

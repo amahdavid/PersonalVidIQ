@@ -9,7 +9,8 @@ namespace PersonalVidIQ.Infrastructure.Persistence;
 /// <summary>
 /// Deletes stored YouTube data that is past its allowed age:
 /// snapshots older than the retention window, untracked videos/channels not refreshed within
-/// StaleMetadataDays, expired search cache rows, and old quota bookkeeping and cached transcripts.
+/// StaleMetadataDays (their metadata versions cascade), expired search cache rows, old quota bookkeeping, cached
+/// transcripts, and metadata versions older than the retention window.
 /// </summary>
 public sealed class RetentionService(
     IDbContextFactory<PersonalVidIQDbContext> contextFactory,
@@ -39,13 +40,14 @@ public sealed class RetentionService(
         var quota = await db.QuotaUsage.Where(q => q.QuotaDayStartUtc < quotaCutoff).ExecuteDeleteAsync(cancellationToken);
         await db.CollectionRuns.Where(r => r.StartedAtUtc < quotaCutoff).ExecuteDeleteAsync(cancellationToken);
         var transcripts = await db.Transcripts.Where(t => t.FetchedAtUtc < transcriptCutoff).ExecuteDeleteAsync(cancellationToken);
+        var versions = await db.VideoMetadataVersions.Where(m => m.CapturedAtUtc < snapshotCutoff).ExecuteDeleteAsync(cancellationToken);
 
-        var result = new RetentionResult(videoSnapshots, channelSnapshots, videos, channels, searchCache, quota, transcripts, now);
+        var result = new RetentionResult(videoSnapshots, channelSnapshots, videos, channels, searchCache, quota, transcripts, versions, now);
         if (result.Total > 0)
         {
             logger.LogInformation(
-                "Retention purge: {VideoSnapshots} video snapshots, {ChannelSnapshots} channel snapshots, {Videos} stale videos, {Channels} stale channels, {Search} search cache rows, {Quota} quota rows, {Transcripts} transcripts",
-                videoSnapshots, channelSnapshots, videos, channels, searchCache, quota, transcripts);
+                "Retention purge: {VideoSnapshots} video snapshots, {ChannelSnapshots} channel snapshots, {Videos} stale videos, {Channels} stale channels, {Search} search cache rows, {Quota} quota rows, {Transcripts} transcripts, {Versions} metadata versions",
+                videoSnapshots, channelSnapshots, videos, channels, searchCache, quota, transcripts, versions);
         }
 
         return result;

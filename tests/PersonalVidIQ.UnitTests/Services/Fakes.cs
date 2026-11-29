@@ -107,7 +107,12 @@ internal sealed class FakeSnapshots : ISnapshotStore
     }
 
     public Task<IReadOnlyList<VideoSnapshot>> GetVideoSnapshotsAsync(string youTubeVideoId, DateTimeOffset? sinceUtc, CancellationToken cancellationToken) =>
-        throw new NotSupportedException();
+        Task.FromResult<IReadOnlyList<VideoSnapshot>>(
+            (VideoHistory.TryGetValue(youTubeVideoId, out var history) ? history : [])
+                .Where(o => sinceUtc is null || o.AtUtc >= sinceUtc)
+                .OrderBy(o => o.AtUtc)
+                .Select(o => new VideoSnapshot { ViewCount = o.Views, CapturedAtUtc = o.AtUtc })
+                .ToList());
 
     public Task<IReadOnlyDictionary<string, IReadOnlyList<Observation>>> GetVideoHistoriesAsync(
         IReadOnlyCollection<string> youTubeVideoIds, DateTimeOffset? sinceUtc, CancellationToken cancellationToken) =>
@@ -123,8 +128,19 @@ internal sealed class FakeVideoStore : IVideoStore
 {
     public HashSet<string> Tracked { get; } = [];
 
+    /// <summary>Metadata versions per video, oldest first. A video with versions counts as stored (untracked unless in <see cref="Tracked"/>).</summary>
+    public Dictionary<string, List<VideoMetadataVersion>> Versions { get; } = new();
+
     public Task<Video?> FindAsync(string youTubeVideoId, CancellationToken cancellationToken) =>
-        Task.FromResult(Tracked.Contains(youTubeVideoId) ? new Video { YouTubeVideoId = youTubeVideoId, Title = "", IsTracked = true } : null);
+        Task.FromResult(Tracked.Contains(youTubeVideoId) || Versions.ContainsKey(youTubeVideoId)
+            ? new Video { YouTubeVideoId = youTubeVideoId, Title = "", IsTracked = Tracked.Contains(youTubeVideoId) }
+            : null);
+
+    public Task<IReadOnlyList<VideoMetadataVersion>> GetVersionsAsync(string youTubeVideoId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<VideoMetadataVersion>>(Versions.TryGetValue(youTubeVideoId, out var list) ? list.OrderBy(v => v.CapturedAtUtc).ToList() : []);
+
+    public Task<bool> SetThumbnailHashAsync(string youTubeVideoId, string hash, string? etag, DateTimeOffset seenAtUtc, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
 
     public Task<IReadOnlyList<Video>> UpsertAsync(IReadOnlyCollection<VideoData> videos, TrackingSource? trackAs, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<bool> SetTrackedAsync(string youTubeVideoId, bool tracked, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -145,4 +161,25 @@ internal sealed class FakeChannelStore : IChannelStore
     public Task<bool> SetTrackedAsync(string youTubeChannelId, bool tracked, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<IReadOnlyList<Channel>> ListTrackedAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task MarkUploadsCheckedAsync(string youTubeChannelId, CancellationToken cancellationToken) => throw new NotSupportedException();
+}
+
+/// <summary>Returns a scripted result per thumbnail URL (NotModified by default) and records every call.</summary>
+internal sealed class FakeThumbnailFetcher : IThumbnailFetcher
+{
+    private readonly object _gate = new();
+
+    /// <summary>Result for any URL; set per test.</summary>
+    public Func<string, ThumbnailFetch> Result { get; set; } = _ => new ThumbnailFetch(true, null, null);
+
+    public List<(string Url, string? ETag)> Calls { get; } = [];
+
+    public Task<ThumbnailFetch> FetchAsync(string url, string? etag, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            Calls.Add((url, etag));
+        }
+
+        return Task.FromResult(Result(url));
+    }
 }

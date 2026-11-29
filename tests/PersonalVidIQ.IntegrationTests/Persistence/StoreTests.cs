@@ -140,4 +140,66 @@ public sealed class StoreTests(DatabaseFixture db) : IAsyncLifetime
         Assert.Null(snapshot.SubscriberCount);
         Assert.Equal(123_456_789, snapshot.ViewCount);
     }
+
+    [Fact]
+    public async Task First_sight_records_one_baseline_version()
+    {
+        await Videos.UpsertAsync([TestData.Video("aaaaaaaaaaa")], null, Ct);
+
+        var version = Assert.Single(await Videos.GetVersionsAsync("aaaaaaaaaaa", Ct));
+        Assert.Equal("Video aaaaaaaaaaa", version.Title);
+        Assert.Equal("https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg", version.ThumbnailUrl);
+        Assert.Null(version.ThumbnailHash);
+        Assert.Equal(TestData.Now, version.CapturedAtUtc);
+        Assert.Equal(64, version.DescriptionHash.Length);
+        Assert.Equal(64, version.TagsHash.Length);
+    }
+
+    [Fact]
+    public async Task Same_metadata_twice_keeps_one_version()
+    {
+        await Videos.UpsertAsync([TestData.Video("aaaaaaaaaaa")], null, Ct);
+        _time.Advance(TimeSpan.FromHours(3));
+        await Videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: _time.GetUtcNow())], TrackingSource.Manual, Ct);
+
+        Assert.Single(await Videos.GetVersionsAsync("aaaaaaaaaaa", Ct));
+    }
+
+    [Fact]
+    public async Task Changed_title_adds_a_version_and_carries_the_thumbnail_hash_forward()
+    {
+        await Videos.UpsertAsync([TestData.Video("aaaaaaaaaaa"), TestData.Video("bbbbbbbbbbb")], TrackingSource.Manual, Ct);
+        Assert.False(await Videos.SetThumbnailHashAsync("aaaaaaaaaaa", "hash1", "\"e1\"", TestData.Now, Ct)); // fills the baseline
+
+        _time.Advance(TimeSpan.FromHours(3));
+        var later = _time.GetUtcNow();
+        await Videos.UpsertAsync(
+            [TestData.Video("aaaaaaaaaaa", at: later) with { Title = "Renamed" }, TestData.Video("bbbbbbbbbbb", at: later)], null, Ct);
+
+        var versions = await Videos.GetVersionsAsync("aaaaaaaaaaa", Ct);
+        Assert.Equal(["Video aaaaaaaaaaa", "Renamed"], versions.Select(v => v.Title));
+        Assert.Equal(later, versions[1].CapturedAtUtc);
+        Assert.Equal("hash1", versions[1].ThumbnailHash);
+        Assert.Equal("\"e1\"", versions[1].ThumbnailETag);
+        Assert.Single(await Videos.GetVersionsAsync("bbbbbbbbbbb", Ct));
+    }
+
+    [Fact]
+    public async Task New_thumbnail_hash_adds_a_version_and_same_hash_does_not()
+    {
+        await Videos.UpsertAsync([TestData.Video("aaaaaaaaaaa")], TrackingSource.Manual, Ct);
+        Assert.False(await Videos.SetThumbnailHashAsync("aaaaaaaaaaa", "hash1", null, TestData.Now, Ct));
+        Assert.False(await Videos.SetThumbnailHashAsync("aaaaaaaaaaa", "hash1", null, TestData.Now.AddHours(3), Ct));
+        Assert.Single(await Videos.GetVersionsAsync("aaaaaaaaaaa", Ct));
+
+        Assert.True(await Videos.SetThumbnailHashAsync("aaaaaaaaaaa", "hash2", "\"e2\"", TestData.Now.AddHours(6), Ct));
+
+        var versions = await Videos.GetVersionsAsync("aaaaaaaaaaa", Ct);
+        Assert.Equal(2, versions.Count);
+        Assert.Equal("hash2", versions[1].ThumbnailHash);
+        Assert.Equal("\"e2\"", versions[1].ThumbnailETag);
+        Assert.Equal(versions[0].Title, versions[1].Title);
+        Assert.Equal(TestData.Now.AddHours(6), versions[1].CapturedAtUtc);
+        Assert.False(await Videos.SetThumbnailHashAsync("zzzzzzzzzzz", "hash1", null, TestData.Now, Ct)); // not stored
+    }
 }

@@ -71,6 +71,9 @@ public static class DependencyInjection
             client.Timeout = TimeSpan.FromSeconds(yt.RequestTimeoutSeconds);
         });
 
+        services.AddHttpClient<IThumbnailFetcher, ThumbnailFetcher>(client => client.Timeout = TimeSpan.FromSeconds(ThumbnailFetcher.TimeoutSeconds))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+
         return services;
     }
 }

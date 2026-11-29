@@ -24,11 +24,13 @@ public sealed class CollectionService(
     ISnapshotStore snapshots,
     IRetentionService retention,
     IQuotaLedger quotaLedger,
+    IThumbnailFetcher thumbnails,
     IOptions<DataCollectionOptions> options,
     TimeProvider timeProvider,
     ILogger<CollectionService> logger) : ICollectionService
 {
     private const int MaxNewUploadsListed = 20;
+    private const int MaxConcurrentThumbnailChecks = 8;
 
     public async Task<CollectionReport> CollectAsync(CollectRequest request, CancellationToken cancellationToken)
     {
@@ -75,6 +77,7 @@ public sealed class CollectionService(
         var newUploads = new List<NewUpload>();
         var byTier = new Dictionary<string, int>();
         var gone = new List<string>();
+        var thumbnailCandidates = new List<VideoData>();
         string status = "Succeeded";
         string? error = null;
 
@@ -121,6 +124,7 @@ public sealed class CollectionService(
                     var batch = await youTube.GetVideosAsync(newIds, cancellationToken);
                     await videoStore.UpsertAsync(batch.Videos, TrackingSource.Channel, cancellationToken);
                     saved += await snapshots.AddVideoSnapshotsAsync(batch.Videos, cancellationToken);
+                    thumbnailCandidates.AddRange(batch.Videos);
                     newUploads.AddRange(batch.Videos.OrderByDescending(v => v.PublishedAtUtc)
                         .Select(v => new NewUpload(v.Id, v.Title, v.ChannelTitle, v.PublishedAtUtc)));
                 }
@@ -131,6 +135,7 @@ public sealed class CollectionService(
                 var batch = await youTube.GetVideosAsync(videosToRefresh.Select(v => v.Video.VideoId).ToList(), cancellationToken);
                 await videoStore.UpsertAsync(batch.Videos, null, cancellationToken);
                 saved += await snapshots.AddVideoSnapshotsAsync(batch.Videos, cancellationToken);
+                thumbnailCandidates.AddRange(batch.Videos);
                 var found = batch.Videos.Select(v => v.Id).ToHashSet(StringComparer.Ordinal);
                 foreach (var (video, tier) in videosToRefresh.Where(v => found.Contains(v.Video.VideoId)))
                 {
@@ -161,6 +166,12 @@ public sealed class CollectionService(
             logger.LogError(ex, "Collection run failed");
             await runLog.CompleteAsync(runId, new CollectionRun { Trigger = request.Trigger, Status = "Failed", Error = ex.Message }, CancellationToken.None);
             throw;
+        }
+
+        if (thumbnailCandidates.Count > 0)
+        {
+            var (checkedCount, changed) = await CheckThumbnailsAsync(thumbnailCandidates, cancellationToken);
+            notes.Add($"Thumbnail checks: {changed} thumbnail change{(changed == 1 ? "" : "s")} detected across {checkedCount} tracked video{(checkedCount == 1 ? "" : "s")} (image hashes, no quota).");
         }
 
         var usageAfter = await quotaLedger.GetUsageAsync(cancellationToken);
@@ -203,6 +214,60 @@ public sealed class CollectionService(
             plan.NextDueUtc,
             purge,
             notes);
+    }
+
+    /// <summary>
+    /// Hashes the thumbnails of tracked videos refreshed or picked up in this run, at most 8 at a time. Runs after the
+    /// snapshot work and never fails the refresh: a failed check is logged and skipped.
+    /// </summary>
+    private async Task<(int Checked, int Changed)> CheckThumbnailsAsync(List<VideoData> fetched, CancellationToken cancellationToken)
+    {
+        var videosToCheck = fetched
+            .Where(v => !string.IsNullOrEmpty(v.ThumbnailUrl))
+            .GroupBy(v => v.Id, StringComparer.Ordinal)
+            .Select(g => g.Last())
+            .ToList();
+        var changed = 0;
+        try
+        {
+            await Parallel.ForEachAsync(
+                videosToCheck,
+                new ParallelOptions { MaxDegreeOfParallelism = MaxConcurrentThumbnailChecks, CancellationToken = cancellationToken },
+                async (video, ct) =>
+                {
+                    try
+                    {
+                        var versions = await videoStore.GetVersionsAsync(video.Id, ct);
+                        if (versions.Count == 0)
+                        {
+                            return;
+                        }
+
+                        var latest = versions[^1];
+                        var etag = string.Equals(latest.ThumbnailUrl, video.ThumbnailUrl, StringComparison.Ordinal) ? latest.ThumbnailETag : null;
+                        var fetch = await thumbnails.FetchAsync(video.ThumbnailUrl!, etag, ct);
+                        if (fetch.NotModified || fetch.Hash is null)
+                        {
+                            return;
+                        }
+
+                        if (await videoStore.SetThumbnailHashAsync(video.Id, fetch.Hash, fetch.ETag, video.RetrievedAtUtc, ct))
+                        {
+                            Interlocked.Increment(ref changed);
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        logger.LogWarning(ex, "Thumbnail check for {VideoId} failed", video.Id);
+                    }
+                });
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("Thumbnail checks stopped early");
+        }
+
+        return (videosToCheck.Count, changed);
     }
 
     private static int Batches(int count) => (count + 49) / 50;

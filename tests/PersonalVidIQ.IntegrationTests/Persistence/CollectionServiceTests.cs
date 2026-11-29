@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using PersonalVidIQ.Application.Collection;
+using PersonalVidIQ.Application.Interfaces;
 using PersonalVidIQ.Application.Options;
 using PersonalVidIQ.Application.Services;
 using PersonalVidIQ.Infrastructure.Persistence;
@@ -18,6 +19,7 @@ public sealed class CollectionServiceTests(DatabaseFixture db) : IAsyncLifetime
     private const string Playlist = "UUaaaaaaaaaaaaaaaaaaaaaa";
 
     private readonly FakeYouTube _youTube = new();
+    private readonly FakeThumbnailFetcher _thumbnails = new();
     private readonly FakeTimeProvider _time = new(TestData.Now);
     private readonly DataCollectionOptions _collection = new() { InitialUploadsToTrack = 50 };
     private readonly YouTubeOptions _youTubeOptions = new();
@@ -43,6 +45,7 @@ public sealed class CollectionServiceTests(DatabaseFixture db) : IAsyncLifetime
         Snapshots,
         new RetentionService(db.Factory, Options, Microsoft.Extensions.Options.Options.Create(new PersonalVidIQ.Application.Options.MediaOptions { PreferredCaptionLanguages = ["en"] }), _time, NullLogger<RetentionService>.Instance),
         Ledger,
+        _thumbnails,
         Options,
         _time,
         NullLogger<CollectionService>.Instance);
@@ -173,5 +176,81 @@ public sealed class CollectionServiceTests(DatabaseFixture db) : IAsyncLifetime
         Assert.Equal(2, report.VideosSkippedForQuota);
         Assert.Equal(callsBefore, _youTube.Calls);
         Assert.Contains(report.Notes, n => n.Contains("Quota budget", StringComparison.Ordinal));
+    }
+
+    private static string Thumb(string id) => $"https://i.ytimg.com/vi/{id}/hqdefault.jpg";
+
+    [Fact]
+    public async Task Refreshed_tracked_videos_get_their_thumbnail_hashed_and_a_new_hash_is_a_new_version()
+    {
+        await Tracking.TrackChannelAsync("@footballfacts", Ct);
+        Advance(TimeSpan.FromHours(3));
+        AddVideo("brandnew001", TimeSpan.FromMinutes(30));
+        _youTube.Playlists[Playlist].Insert(0, "brandnew001");
+        _thumbnails.Result = url => new ThumbnailFetch(false, "h1-" + url, "\"e1\"");
+
+        await Collector.CollectAsync(new CollectRequest("test"), Ct);
+
+        // newupload01 was due (new tier) and brandnew001 was just picked up; olderupload wasn't due.
+        Assert.Equal([Thumb("brandnew001"), Thumb("newupload01")], _thumbnails.Calls.Select(c => c.Url).Order());
+        var versions = await new VideoStore(db.Factory, _time).GetVersionsAsync("newupload01", Ct);
+        Assert.Equal("h1-" + Thumb("newupload01"), Assert.Single(versions).ThumbnailHash);
+
+        Advance(TimeSpan.FromHours(3));
+        _thumbnails.Calls.Clear();
+        _thumbnails.Result = url => new ThumbnailFetch(false, "h2-" + url, "\"e2\"");
+
+        var report = await Collector.CollectAsync(new CollectRequest("test"), Ct);
+
+        Assert.Contains((Thumb("newupload01"), (string?)"\"e1\""), _thumbnails.Calls);
+        versions = await new VideoStore(db.Factory, _time).GetVersionsAsync("newupload01", Ct);
+        Assert.Equal(2, versions.Count);
+        Assert.Equal("h2-" + Thumb("newupload01"), versions[1].ThumbnailHash);
+        Assert.Contains(report.Notes, n => n.Contains("2 thumbnail changes", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Not_modified_thumbnail_adds_no_version()
+    {
+        await Tracking.TrackChannelAsync("@footballfacts", Ct);
+        Advance(TimeSpan.FromHours(3));
+        _thumbnails.Result = _ => new ThumbnailFetch(false, "h1", "\"e1\"");
+        await Collector.CollectAsync(new CollectRequest("test"), Ct);
+
+        Advance(TimeSpan.FromHours(3));
+        _thumbnails.Result = _ => new ThumbnailFetch(true, null, null);
+        var report = await Collector.CollectAsync(new CollectRequest("test"), Ct);
+
+        var version = Assert.Single(await new VideoStore(db.Factory, _time).GetVersionsAsync("newupload01", Ct));
+        Assert.Equal("h1", version.ThumbnailHash);
+        Assert.Contains(report.Notes, n => n.Contains("0 thumbnail changes", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Untracked_videos_and_dry_runs_never_fetch_thumbnails()
+    {
+        await Tracking.TrackChannelAsync("@footballfacts", Ct);
+        await new VideoStore(db.Factory, _time).UpsertAsync([TestData.Video("untracked01")], null, Ct);
+        Advance(TimeSpan.FromDays(2));
+
+        await Collector.CollectAsync(new CollectRequest("test", DryRun: true), Ct);
+        Assert.Empty(_thumbnails.Calls);
+
+        await Collector.CollectAsync(new CollectRequest("test", Force: true), Ct);
+        Assert.NotEmpty(_thumbnails.Calls);
+        Assert.DoesNotContain(_thumbnails.Calls, c => c.Url == Thumb("untracked01"));
+    }
+
+    [Fact]
+    public async Task A_failing_thumbnail_check_never_fails_the_refresh()
+    {
+        await Tracking.TrackChannelAsync("@footballfacts", Ct);
+        Advance(TimeSpan.FromHours(3));
+        _thumbnails.Result = _ => throw new InvalidOperationException("boom");
+
+        var report = await Collector.CollectAsync(new CollectRequest("test"), Ct);
+
+        Assert.Equal("Succeeded", report.Status);
+        Assert.Equal(1, report.VideosRefreshedByTier["new"]);
     }
 }

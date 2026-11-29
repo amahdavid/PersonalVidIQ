@@ -21,6 +21,8 @@ public sealed class PersonalVidIQDbContext(DbContextOptions<PersonalVidIQDbConte
 
     public DbSet<Transcript> Transcripts => Set<Transcript>();
 
+    public DbSet<VideoMetadataVersion> VideoMetadataVersions => Set<VideoMetadataVersion>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Channel>(e =>
@@ -61,6 +63,17 @@ public sealed class PersonalVidIQDbContext(DbContextOptions<PersonalVidIQDbConte
             e.HasIndex(s => new { s.VideoId, s.CapturedAtUtc }).IsUnique();
             e.HasIndex(s => s.CapturedAtUtc);
             e.Property(s => s.DataSource).HasConversion<string>().HasMaxLength(32);
+        });
+
+        modelBuilder.Entity<VideoMetadataVersion>(e =>
+        {
+            e.HasOne(m => m.Video).WithMany().HasForeignKey(m => m.VideoId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(m => new { m.VideoId, m.CapturedAtUtc });
+            e.Property(m => m.Title).HasMaxLength(500);
+            e.Property(m => m.DescriptionHash).HasMaxLength(64);
+            e.Property(m => m.TagsHash).HasMaxLength(64);
+            e.Property(m => m.ThumbnailHash).HasMaxLength(64);
+            e.Property(m => m.ThumbnailETag).HasMaxLength(200).HasColumnName("thumbnail_etag");
         });
 
         modelBuilder.Entity<QuotaUsageEntry>(e =>
