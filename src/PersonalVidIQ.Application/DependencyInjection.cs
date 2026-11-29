@@ -19,6 +19,7 @@ public static class DependencyInjection
         services.AddTransient<IKeywordResearchService, KeywordResearchService>();
         services.AddTransient<ITrendResearchService, TrendResearchService>();
         services.AddTransient<ITranscriptService, TranscriptService>();
+        services.AddTransient<IWatchService, WatchService>();
         return services;
     }
 }

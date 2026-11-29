@@ -18,7 +18,18 @@ public static class TranscriptFormatter
         public StringBuilder Text { get; } = new();
 
         public int Words { get; set; }
+
+        public double End { get; set; } = start;
     }
+
+    /// <summary>One ~30 s block of transcript text and the time it spans.</summary>
+    public sealed record TranscriptParagraph(double StartSeconds, double EndSeconds, string Text);
+
+    /// <summary>The same ~30 s paragraphs <see cref="Format"/> builds, without stamps or a size limit.</summary>
+    public static IReadOnlyList<TranscriptParagraph> Paragraphs(IReadOnlyList<CaptionSegment> segments) =>
+        BuildParagraphs(segments, int.MaxValue)
+            .Select(p => new TranscriptParagraph(p.Start, p.End, p.Text.ToString()))
+            .ToList();
 
     public static FormattedTranscript Format(IReadOnlyList<CaptionSegment> segments, bool timestamps, double? start, double? end, int maxChars)
     {
@@ -28,27 +39,7 @@ public static class TranscriptFormatter
 
         // Leave room for the "[mm:ss] " stamp so a paragraph can always fit when it is the only one.
         var paragraphBudget = Math.Max(1, maxChars - (timestamps ? 12 : 0));
-        var paragraphs = new List<Paragraph>();
-        Paragraph? current = null;
-        foreach (var segment in inRange)
-        {
-            var needsNew = current is null
-                || segment.StartSeconds - current.Start >= ParagraphSeconds
-                || current.Text.Length + 1 + segment.Text.Length > paragraphBudget;
-            if (needsNew)
-            {
-                current = new Paragraph(segment.StartSeconds);
-                paragraphs.Add(current);
-            }
-
-            if (current!.Text.Length > 0)
-            {
-                current.Text.Append(' ');
-            }
-
-            current.Text.Append(segment.Text);
-            current.Words += CountWords(segment.Text);
-        }
+        var paragraphs = BuildParagraphs(inRange, paragraphBudget);
 
         var output = new StringBuilder();
         var words = 0;
@@ -82,7 +73,35 @@ public static class TranscriptFormatter
         return new FormattedTranscript(output.ToString(), words, false, null);
     }
 
-    private static string Stamp(double seconds)
+    private static List<Paragraph> BuildParagraphs(IEnumerable<CaptionSegment> segments, int paragraphBudget)
+    {
+        var paragraphs = new List<Paragraph>();
+        Paragraph? current = null;
+        foreach (var segment in segments)
+        {
+            var needsNew = current is null
+                || segment.StartSeconds - current.Start >= ParagraphSeconds
+                || current.Text.Length + 1 + segment.Text.Length > paragraphBudget;
+            if (needsNew)
+            {
+                current = new Paragraph(segment.StartSeconds);
+                paragraphs.Add(current);
+            }
+
+            if (current!.Text.Length > 0)
+            {
+                current.Text.Append(' ');
+            }
+
+            current.Text.Append(segment.Text);
+            current.Words += CountWords(segment.Text);
+            current.End = Math.Max(current.End, segment.EndSeconds);
+        }
+
+        return paragraphs;
+    }
+
+    public static string Stamp(double seconds)
     {
         var total = (long)Math.Floor(seconds);
         var h = total / 3600;

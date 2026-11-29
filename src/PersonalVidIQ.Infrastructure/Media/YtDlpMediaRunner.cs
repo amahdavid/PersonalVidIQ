@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
@@ -17,6 +18,7 @@ namespace PersonalVidIQ.Infrastructure.Media;
 public sealed class YtDlpMediaRunner(IOptions<MediaOptions> options, IProcessRunner processRunner) : IMediaToolRunner
 {
     private const string InstallHint = "Install with: brew install yt-dlp ffmpeg";
+    private const int MaxParallelFfmpeg = 4;
     private const string UpgradeHint = "Try: brew upgrade yt-dlp";
 
     private readonly MediaOptions _options = options.Value;
@@ -75,8 +77,110 @@ public sealed class YtDlpMediaRunner(IOptions<MediaOptions> options, IProcessRun
         }
     }
 
-    public Task<IReadOnlyList<FrameImage>> GetFramesAsync(string videoId, IReadOnlyList<double> timestamps, CancellationToken cancellationToken) =>
-        throw new NotImplementedException("Frame extraction is implemented in a later task.");
+    public async Task<IReadOnlyList<FrameImage>> GetFramesAsync(string videoId, IReadOnlyList<double> timestamps, CancellationToken cancellationToken)
+    {
+        var id = YouTubeInput.ParseVideoId(videoId);
+        if (!File.Exists(_options.FfmpegPath))
+        {
+            throw new YouTubeApiException(YouTubeErrorKind.MediaToolMissing, $"ffmpeg was not found at '{_options.FfmpegPath}'. {InstallHint}");
+        }
+
+        var overallSeconds = _options.WatchTimeoutSeconds;
+        using var overall = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        overall.CancelAfter(TimeSpan.FromSeconds(overallSeconds));
+        var folder = MediaTempFolder.Create();
+        try
+        {
+            var frames = await ExtractFramesAsync(id, timestamps, folder, overall.Token);
+            return frames.OrderBy(f => f.TimestampSeconds).ToList();
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new YouTubeApiException(YouTubeErrorKind.MediaToolFailed, $"Extracting frames timed out after {overallSeconds} s.");
+        }
+        finally
+        {
+            TryDelete(folder);
+        }
+    }
+
+    private async Task<List<FrameImage>> ExtractFramesAsync(string id, IReadOnlyList<double> timestamps, string folder, CancellationToken cancellationToken)
+    {
+        var perProcess = TimeSpan.FromSeconds(Math.Min(_options.TranscriptTimeoutSeconds, _options.WatchTimeoutSeconds));
+        var resolved = await RunYtDlpAsync(
+            ["-g", "-f", "bv*[height<=480][ext=mp4]/bv*[height<=480]/w", "--no-warnings", "--no-playlist", WatchUrl(id)],
+            perProcess,
+            cancellationToken);
+        var streamUrl = resolved.StdOut.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()
+            ?? throw new YouTubeApiException(YouTubeErrorKind.MediaToolFailed, $"yt-dlp did not return a stream URL for this video. {UpgradeHint}");
+
+        var frames = await SeekAllAsync(streamUrl, "f", timestamps, folder, perProcess, cancellationToken);
+        if (frames.Count > 0 || timestamps.Count == 0)
+        {
+            return frames;
+        }
+
+        // Every seek on the stream failed (some formats can't be seeked remotely): download the smallest video once and cut frames locally.
+        await RunYtDlpAsync(
+            ["-f", "wv*", "-o", Path.Combine(folder, "video.%(ext)s"), "--no-warnings", "--no-playlist", WatchUrl(id)],
+            TimeSpan.FromSeconds(_options.WatchTimeoutSeconds),
+            cancellationToken);
+        var file = Directory.EnumerateFiles(folder, "video.*").FirstOrDefault()
+            ?? throw new YouTubeApiException(YouTubeErrorKind.MediaToolFailed, "yt-dlp did not produce a video file to take frames from.");
+        return await SeekAllAsync(file, "g", timestamps, folder, perProcess, cancellationToken);
+    }
+
+    private async Task<List<FrameImage>> SeekAllAsync(
+        string input, string prefix, IReadOnlyList<double> timestamps, string folder, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        using var gate = new SemaphoreSlim(MaxParallelFfmpeg);
+        var tasks = timestamps.Select(async (t, n) =>
+        {
+            await gate.WaitAsync(cancellationToken);
+            try
+            {
+                return await ExtractOneAsync(input, t, Path.Combine(folder, $"{prefix}{n}.jpg"), timeout, cancellationToken);
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }).ToList();
+
+        return (await Task.WhenAll(tasks)).Where(f => f is not null).Select(f => f!).ToList();
+    }
+
+    private async Task<FrameImage?> ExtractOneAsync(string input, double timestamp, string output, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var info = CreateStartInfo(
+            _options.FfmpegPath,
+            [
+                "-nostdin", "-y", "-loglevel", "error",
+                "-ss", timestamp.ToString("0.###", CultureInfo.InvariantCulture),
+                "-i", input,
+                "-frames:v", "1",
+                "-vf", string.Create(CultureInfo.InvariantCulture, $"scale={_options.FrameWidth}:-2"),
+                "-q:v", "4",
+                output,
+            ]);
+
+        ProcessResult result;
+        try
+        {
+            result = await processRunner.RunAsync(info, timeout, cancellationToken);
+        }
+        catch (Win32Exception ex)
+        {
+            throw new YouTubeApiException(YouTubeErrorKind.MediaToolMissing, $"ffmpeg could not be started from '{_options.FfmpegPath}'. {InstallHint}", inner: ex);
+        }
+
+        if (result.TimedOut || result.ExitCode != 0 || !File.Exists(output))
+        {
+            return null;
+        }
+
+        return new FrameImage(timestamp, await File.ReadAllBytesAsync(output, cancellationToken));
+    }
 
     public async Task<MediaToolStatus> GetStatusAsync(CancellationToken cancellationToken)
     {

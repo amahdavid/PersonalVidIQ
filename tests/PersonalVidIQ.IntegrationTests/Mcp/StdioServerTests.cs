@@ -54,7 +54,7 @@ public sealed class StdioServerTests
         Assert.Equal(
             ["analyze_video", "compare_channels", "compare_videos", "discover_trends", "find_outliers", "get_channel", "get_channel_videos",
              "get_keyword_ideas", "get_recent_uploads", "get_status", "get_video", "get_video_idea_evidence", "get_video_transcript", "list_tracked", "refresh_tracked",
-             "research_keyword", "search_youtube", "track_channel", "track_video", "untrack_channel", "untrack_video"],
+             "research_keyword", "search_youtube", "track_channel", "track_video", "untrack_channel", "untrack_video", "watch_video"],
             names);
     }
 

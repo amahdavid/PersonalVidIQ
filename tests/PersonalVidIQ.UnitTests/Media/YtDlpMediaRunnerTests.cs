@@ -226,4 +226,163 @@ public sealed class YtDlpMediaRunnerTests : IDisposable
             validateAllProperties: true);
         Assert.False(ok);
     }
+
+    // Frames
+
+    private static bool IsFfmpeg(ProcessStartInfo i) => i.ArgumentList.Contains("-frames:v");
+
+    private static string Arg(ProcessStartInfo i, string flag) => i.ArgumentList[i.ArgumentList.IndexOf(flag) + 1];
+
+    private static void WriteJpeg(ProcessStartInfo i) => File.WriteAllBytes(i.ArgumentList[^1], [0xFF, 0xD8, 0xFF]);
+
+    [Fact]
+    public async Task Frames_resolve_stream_url_then_seek_each_timestamp_with_ffmpeg()
+    {
+        _process.Respond = i =>
+        {
+            if (IsFfmpeg(i))
+            {
+                WriteJpeg(i);
+                return new ProcessResult(0, string.Empty, string.Empty, false);
+            }
+
+            return new ProcessResult(0, "https://stream.example/v.mp4\n", string.Empty, false);
+        };
+
+        var frames = await Create().GetFramesAsync("dQw4w9WgXcQ", [10, 20.5], TestContext.Current.CancellationToken);
+
+        Assert.Equal([10, 20.5], frames.Select(f => f.TimestampSeconds));
+        Assert.Equal([0xFF, 0xD8, 0xFF], frames[0].Jpeg);
+        var first = _process.Calls[0];
+        Assert.Equal(["-g", "-f", "bv*[height<=480][ext=mp4]/bv*[height<=480]/w"], first.ArgumentList.Take(3));
+        Assert.Contains("https://www.youtube.com/watch?v=dQw4w9WgXcQ", first.ArgumentList);
+        var ff = _process.Calls.Skip(1).ToList();
+        Assert.Equal(2, ff.Count);
+        Assert.All(ff, c => Assert.Contains("-nostdin", c.ArgumentList));
+        Assert.Equal("10", Arg(ff[0], "-ss"));
+        Assert.Equal("20.5", Arg(ff[1], "-ss"));
+        Assert.Equal("https://stream.example/v.mp4", Arg(ff[0], "-i"));
+        Assert.Equal("1", Arg(ff[0], "-frames:v"));
+        Assert.Equal("scale=640:-2", Arg(ff[0], "-vf"));
+        Assert.Equal("4", Arg(ff[0], "-q:v"));
+        Assert.EndsWith("f0.jpg", ff[0].ArgumentList[^1], StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(ff[0].ArgumentList[^1])));
+    }
+
+    [Fact]
+    public async Task Frames_run_at_most_four_ffmpeg_calls_at_once()
+    {
+        var runner = new ConcurrencyProcessRunner(i =>
+        {
+            if (IsFfmpeg(i))
+            {
+                WriteJpeg(i);
+                return new ProcessResult(0, string.Empty, string.Empty, false);
+            }
+
+            return new ProcessResult(0, "https://stream.example/v.mp4", string.Empty, false);
+        });
+        var sut = new YtDlpMediaRunner(Options.Create(new MediaOptions { YtDlpPath = _fakeBinary, FfmpegPath = _fakeBinary, PreferredCaptionLanguages = ["en"] }), runner);
+
+        var frames = await sut.GetFramesAsync("dQw4w9WgXcQ", Enumerable.Range(1, 12).Select(i => (double)i).ToList(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(12, frames.Count);
+        Assert.InRange(runner.MaxConcurrent, 2, 4);
+    }
+
+    private sealed class ConcurrencyProcessRunner(Func<ProcessStartInfo, ProcessResult> respond) : IProcessRunner
+    {
+        private int _current;
+        public int MaxConcurrent { get; private set; }
+
+        public async Task<ProcessResult> RunAsync(ProcessStartInfo info, TimeSpan timeout, CancellationToken cancellationToken)
+        {
+            var now = Interlocked.Increment(ref _current);
+            lock (this)
+            {
+                MaxConcurrent = Math.Max(MaxConcurrent, now);
+            }
+
+            await Task.Delay(30, cancellationToken);
+            Interlocked.Decrement(ref _current);
+            return respond(info);
+        }
+    }
+
+    [Fact]
+    public async Task Frames_fall_back_to_a_low_quality_download_when_every_seek_fails()
+    {
+        string? folder = null;
+        _process.Respond = i =>
+        {
+            if (i.ArgumentList.Contains("-g"))
+            {
+                return new ProcessResult(0, "https://stream.example/v.mp4", string.Empty, false);
+            }
+
+            if (i.ArgumentList.Contains("wv*"))
+            {
+                var template = Arg(i, "-o");
+                folder = Path.GetDirectoryName(template);
+                File.WriteAllBytes(Path.Combine(folder!, "video.mp4"), [1]);
+                return new ProcessResult(0, string.Empty, string.Empty, false);
+            }
+
+            if (IsFfmpeg(i))
+            {
+                if (Arg(i, "-i").StartsWith("https://", StringComparison.Ordinal))
+                {
+                    return new ProcessResult(1, string.Empty, "boom", false);
+                }
+
+                WriteJpeg(i);
+                return new ProcessResult(0, string.Empty, string.Empty, false);
+            }
+
+            return new ProcessResult(0, string.Empty, string.Empty, false);
+        };
+
+        var frames = await Create().GetFramesAsync("dQw4w9WgXcQ", [5, 15], TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, frames.Count);
+        var download = _process.Calls.Single(c => c.ArgumentList.Contains("wv*"));
+        Assert.EndsWith("video.%(ext)s", Arg(download, "-o"), StringComparison.Ordinal);
+        Assert.EndsWith("video.mp4", _process.Calls[^1].ArgumentList[_process.Calls[^1].ArgumentList.IndexOf("-i") + 1], StringComparison.Ordinal);
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
+    public async Task Frames_return_the_successes_when_only_some_seeks_fail()
+    {
+        _process.Respond = i =>
+        {
+            if (!IsFfmpeg(i))
+            {
+                return new ProcessResult(0, "https://stream.example/v.mp4", string.Empty, false);
+            }
+
+            if (Arg(i, "-ss") == "20")
+            {
+                return new ProcessResult(1, string.Empty, "boom", false);
+            }
+
+            WriteJpeg(i);
+            return new ProcessResult(0, string.Empty, string.Empty, false);
+        };
+
+        var frames = await Create().GetFramesAsync("dQw4w9WgXcQ", [10, 20, 30], TestContext.Current.CancellationToken);
+
+        Assert.Equal([10, 30], frames.Select(f => f.TimestampSeconds));
+        Assert.DoesNotContain(_process.Calls, c => c.ArgumentList.Contains("wv*"));
+    }
+
+    [Fact]
+    public async Task Frames_clean_up_the_temp_folder_when_yt_dlp_fails()
+    {
+        _process.Respond = _ => new ProcessResult(1, string.Empty, "ERROR: boom", false);
+
+        await Assert.ThrowsAsync<YouTubeApiException>(() => Create().GetFramesAsync("dQw4w9WgXcQ", [10], TestContext.Current.CancellationToken));
+
+        Assert.Single(_process.Calls);
+    }
 }
