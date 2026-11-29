@@ -55,7 +55,8 @@ public sealed class SimilarChannelService(
         var featured = await youTube.GetFeaturedChannelIdsAsync(target.Id, cancellationToken);
         hits.AddRange(featured.Select(id => (id, SimilarSignal.Featured)));
 
-        hits.AddRange(await CachedSearchHitsAsync(target.Id, cancellationToken));
+        // Results cached by this tool's own keyword search would count twice (CachedSearch and KeywordSearch), so skip those queries.
+        hits.AddRange(await CachedSearchHitsAsync(target.Id, keywords.Take(query.SearchKeywords).ToList(), cancellationToken));
 
         if (keywords.Count >= MinSharedKeywords)
         {
@@ -118,10 +119,13 @@ public sealed class SimilarChannelService(
         return new SimilarChannelsReport(ChannelVideoLoader.Summarize(target), keywords, uploads.Count, channels, notes);
     }
 
-    private async Task<IEnumerable<(string, SimilarSignal)>> CachedSearchHitsAsync(string targetId, CancellationToken cancellationToken)
+    private async Task<IEnumerable<(string, SimilarSignal)>> CachedSearchHitsAsync(
+        string targetId, IReadOnlyList<string> searchedKeywords, CancellationToken cancellationToken)
     {
+        var searched = searchedKeywords.Select(NormaliseQuery).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var results = await searchCache.ListRecentAsync(cancellationToken);
         return results
+            .Where(r => !searched.Contains(NormaliseQuery(r.Request.Query)))
             .Where(r => r.Hits.Any(h => string.Equals(h.ChannelId, targetId, StringComparison.Ordinal)))
             .SelectMany(r => r.Hits.Select(h => h.ChannelId).Where(id => !string.IsNullOrEmpty(id)).Distinct(StringComparer.Ordinal))
             .Where(id => !string.Equals(id, targetId, StringComparison.Ordinal))
@@ -170,6 +174,9 @@ public sealed class SimilarChannelService(
 
         return hits;
     }
+
+    private static string NormaliseQuery(string? query) =>
+        string.Join(' ', (query ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private static string Meaning(SimilarSignal signal) => signal switch
     {

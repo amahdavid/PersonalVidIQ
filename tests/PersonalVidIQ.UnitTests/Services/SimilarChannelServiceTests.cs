@@ -254,6 +254,39 @@ public sealed class SimilarChannelServiceTests
         Assert.Contains(report.Notes, n => n.Contains("keyword", StringComparison.OrdinalIgnoreCase));
     }
 
+    private void CacheTopKeywordSearch()
+    {
+        // As left by an earlier keyword search for the top keyword (any spacing or case): holds a target video and channel s.
+        AddChannel(Id('s'), "Searcher");
+        AddSearchableVideo("sv1", Id('s'));
+        _cache.Recent.Add(new SearchResult(new SearchRequest("  Air  Fryer "), [Hit(Target), Hit(Id('s'))], null, false, Now));
+    }
+
+    [Fact]
+    public async Task Results_cached_by_this_tools_own_keyword_search_do_not_also_count_as_cached_search()
+    {
+        AddTargetWithUploads();
+        CacheTopKeywordSearch();
+
+        var report = await Create().FindAsync(Query(search: 1), Ct);
+
+        var found = Assert.Single(report.Channels);
+        Assert.Equal(SimilarSignal.KeywordSearch, Assert.Single(found.Signals).Signal);
+    }
+
+    [Fact]
+    public async Task A_cached_search_for_the_top_keyword_counts_when_no_keyword_search_is_requested()
+    {
+        AddTargetWithUploads();
+        CacheTopKeywordSearch();
+
+        var report = await Create().FindAsync(Query(search: 0), Ct);
+
+        var found = Assert.Single(report.Channels);
+        Assert.Equal(SimilarSignal.CachedSearch, Assert.Single(found.Signals).Signal);
+        Assert.Empty(_youtube.SearchRequests);
+    }
+
     private void AddTargetWithOneOffTerms()
     {
         AddChannel(Target, "Target");
