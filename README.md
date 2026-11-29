@@ -143,6 +143,17 @@ The `*_my_*` tools and `import_studio_export` read your own channels' YouTube An
 
 Sign-ins are stored in the macOS Keychain (`PersonalVidIQ.YouTubeOAuth`). Analytics are fetched live and never stored. Thumbnail impressions and CTR aren't in the API: export them from YouTube Studio (Analytics → Advanced mode → download → CSV) and load the ZIP with `import_studio_export`.
 
+## Using it on two Macs
+
+Install PersonalVidIQ on each Mac (the one-time setup above, including your own user secrets). Each Mac keeps its own database and history; only the list of what's tracked is shared, through iCloud Drive:
+
+```bash
+dotnet ~/.local/share/personalvidiq/personalvidiq.dll export-tracked   # on the Mac with the list
+dotnet ~/.local/share/personalvidiq/personalvidiq.dll import-tracked   # on the other Mac, once iCloud has synced
+```
+
+The file is `iCloud Drive/PersonalVidIQ/tracked.json` and holds only channel and video IDs. Import only adds; untrack on each Mac separately. Sign in to your own channels (`auth`) on each Mac too.
+
 ## Building history
 
 Velocity and growth need repeated snapshots. Nothing runs in the background: ask Claude to run `refresh_tracked`

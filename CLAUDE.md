@@ -36,6 +36,8 @@ dotnet run --project src/PersonalVidIQ.Host -- migrate
 dotnet run --project src/PersonalVidIQ.Host -- purge
 dotnet run --project src/PersonalVidIQ.Host -- collect [--force] [--dry-run]
 dotnet run --project src/PersonalVidIQ.Host -- auth [--renew | --list | --remove @handle | --default @handle]
+dotnet run --project src/PersonalVidIQ.Host -- export-tracked [path]  # tracked IDs to iCloud Drive by default
+dotnet run --project src/PersonalVidIQ.Host -- import-tracked [path]  # adds what's missing, never untracks
 dotnet ef migrations add <Name> --project src/PersonalVidIQ.Infrastructure --output-dir Persistence/Migrations
 ```
 
@@ -81,6 +83,7 @@ The layers are Domain → Application → Infrastructure, with Mcp and Host on t
 
 - macOS, Apple silicon, with .NET 10 SDK and PostgreSQL 17 from Homebrew. Docker isn't installed and isn't used.
 - `yt-dlp`, `ffmpeg` and Deno (yt-dlp needs it for YouTube) are installed with Homebrew in `/opt/homebrew/bin`. They're used only by `get_video_transcript` and `watch_video`, and the paths are configurable under `Media`. If transcripts break, run `brew upgrade yt-dlp`. The live media test runs only with `PERSONALVIDIQ_LIVE_MEDIA=1`.
+- **Two Macs:** each has its own install and database. They share only the tracked list (channel and video IDs) through `~/Library/Mobile Documents/com~apple~CloudDocs/PersonalVidIQ/tracked.json` with `export-tracked` / `import-tracked` (DECISIONS.md #14). History and sign-ins are per Mac.
 - **Own-channel sign-in:** the Google Cloud project's OAuth consent screen is in **Testing**, so Google cancels each channel's sign-in after 7 days (`YouTubeOAuth:RefreshTokenLifetimeDays`). Run `personalvidiq auth --renew` weekly; `get_status` warns a day ahead. Connected channels (no tokens) are in the `connected_channels` table; the default channel is stored there, never in tracked config. The live own-channel test runs only with `PERSONALVIDIQ_LIVE_OAUTH=1`.
 - Registered with Claude Code at user scope (`claude mcp get personalvidiq`) and with Claude Desktop chats (`~/Library/Application Support/Claude/claude_desktop_config.json`). Both run the published copy: `/opt/homebrew/bin/dotnet ~/.local/share/personalvidiq/personalvidiq.dll mcp`. After code changes, re-publish (`dotnet publish src/PersonalVidIQ.Host -c Release -o ~/.local/share/personalvidiq`) and start a new Claude session (restart Claude Desktop for chats).
 - **Claude Desktop rewrites `claude_desktop_config.json` when it quits**, so edits made while it's open are lost. To (re)connect Desktop chats: quit Desktop (Cmd+Q), run `scripts/connect-claude-desktop.sh` from Terminal.app (it refuses while Desktop is running), then reopen. Verified working 2026-11-08. Desktop chats also see the paid official "vidIQ for Claude" connector; ask for "personalvidiq" by name.

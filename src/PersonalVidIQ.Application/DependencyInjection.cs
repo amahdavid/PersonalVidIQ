@@ -31,6 +31,7 @@ public static class DependencyInjection
         services.AddTransient<IStudioImportService>(sp => new StudioImportService(
             sp.GetRequiredService<IOwnChannelAuth>(), sp.GetRequiredService<IOwnChannelDataClient>(), sp.GetRequiredService<Media.IStudioExportReader>(),
             sp.GetRequiredService<IStudioImportStore>(), sp.GetRequiredService<TimeProvider>()));
+        services.AddTransient<TrackedListSync>();
         return services;
     }
 }

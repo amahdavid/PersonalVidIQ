@@ -19,13 +19,15 @@ using PersonalVidIQ.Mcp;
 //   personalvidiq purge      delete data past the 30-day retention window
 //   personalvidiq collect [--force] [--dry-run]   refresh tracked items that are due
 //   personalvidiq auth [--renew | --list | --remove @handle | --default @handle]   Google sign-in for your own channels
+//   personalvidiq export-tracked [path]   write the tracked channel/video IDs to a file (default: iCloud Drive)
+//   personalvidiq import-tracked [path]   track whatever that file lists that isn't tracked here yet
 var command = args.Length > 0 ? args[0].ToLowerInvariant() : "mcp";
 var flags = args.Skip(1).Where(a => a.StartsWith("--", StringComparison.Ordinal)).Select(a => a.ToLowerInvariant()).ToHashSet();
 
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 {
-    // auth takes its own options (e.g. --remove @handle), which must not become configuration.
-    Args = command == "auth" ? [] : args.Skip(1).Where(a => !a.StartsWith("--", StringComparison.Ordinal) || a.Contains('=')).ToArray(),
+    // auth and the tracked-list commands take their own arguments, which must not become configuration.
+    Args = command is "auth" or "export-tracked" or "import-tracked" ? [] : args.Skip(1).Where(a => !a.StartsWith("--", StringComparison.Ordinal) || a.Contains('=')).ToArray(),
     // Claude starts the server from an arbitrary working directory; load config next to the binary.
     ContentRootPath = AppContext.BaseDirectory,
 });
@@ -115,8 +117,34 @@ switch (command)
         return await AuthCommand.RunAsync(host.Services, args.Skip(1).ToList(), cancel.Token);
     }
 
+    case "export-tracked":
+    case "import-tracked":
+    {
+        using var host = builder.Build();
+        await DatabaseStartup.PrepareAsync(host.Services, CancellationToken.None);
+        var sync = host.Services.GetRequiredService<PersonalVidIQ.Application.Services.TrackedListSync>();
+        var path = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal)) ?? PersonalVidIQ.Application.Services.TrackedListSync.DefaultPath;
+        try
+        {
+            if (command == "export-tracked")
+            {
+                Console.WriteLine(JsonSerializer.Serialize(await sync.ExportAsync(path, CancellationToken.None), json));
+                return 0;
+            }
+
+            var imported = await sync.ImportAsync(path, CancellationToken.None);
+            Console.WriteLine(JsonSerializer.Serialize(imported, json));
+            return imported.Failed.Count == 0 ? 0 : 1;
+        }
+        catch (PersonalVidIQ.Application.YouTube.YouTubeApiException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 1;
+        }
+    }
+
     default:
-        Console.Error.WriteLine($"Unknown command '{command}'. Use: mcp | status | migrate | purge | collect [--force] [--dry-run] | auth [--renew | --list | --remove @handle | --default @handle]");
+        Console.Error.WriteLine($"Unknown command '{command}'. Use: mcp | status | migrate | purge | collect [--force] [--dry-run] | auth [--renew | --list | --remove @handle | --default @handle] | export-tracked [path] | import-tracked [path]");
         return 2;
 }
 
