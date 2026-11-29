@@ -11,7 +11,8 @@ public sealed record CaptionSegment(double StartSeconds, double DurationSeconds,
 /// <summary>Reads YouTube's json3 caption format (as written by yt-dlp) into plain timed segments.</summary>
 public static class Json3Parser
 {
-    public static IReadOnlyList<CaptionSegment> Parse(string json)
+    /// <param name="isAutomatic">Rolling-caption de-duplication runs only for auto-generated tracks; manual cues are kept as written.</param>
+    public static IReadOnlyList<CaptionSegment> Parse(string json, bool isAutomatic = false)
     {
         using var doc = JsonDocument.Parse(json);
         if (!doc.RootElement.TryGetProperty("events", out var events) || events.ValueKind != JsonValueKind.Array)
@@ -39,12 +40,12 @@ public static class Json3Parser
             var duration = Millis(ev, "dDurationMs") / 1000.0;
 
             // Auto captions roll: each event repeats the previous text (and sometimes extends it).
-            if (lastFull is not null && text == lastFull && segments.Count > 0)
+            if (isAutomatic && lastFull is not null && text == lastFull && segments.Count > 0)
             {
                 var previous = segments[^1];
                 segments[^1] = previous with { DurationSeconds = Math.Max(previous.DurationSeconds, start + duration - previous.StartSeconds) };
             }
-            else if (lastFull is not null && text.StartsWith(lastFull + " ", StringComparison.Ordinal))
+            else if (isAutomatic && lastFull is not null && text.StartsWith(lastFull + " ", StringComparison.Ordinal))
             {
                 segments.Add(new CaptionSegment(start, duration, text[lastFull.Length..].Trim()));
             }

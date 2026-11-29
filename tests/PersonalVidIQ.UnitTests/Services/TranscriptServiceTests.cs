@@ -111,6 +111,17 @@ public sealed class TranscriptServiceTests
     }
 
     [Fact]
+    public async Task Manual_track_is_parsed_without_rolling_dedupe()
+    {
+        _runner.Info = Info(new CaptionTrackInfo("en", false, true));
+        _runner.Json = """{"events":[{"tStartMs":0,"dDurationMs":1000,"segs":[{"utf8":"No."}]},{"tStartMs":1000,"dDurationMs":1000,"segs":[{"utf8":"No. way"}]}]}""";
+
+        var report = await Create().GetTranscriptAsync(Query(timestamps: false), Ct);
+
+        Assert.Equal("No. No. way", report.Text);
+    }
+
+    [Fact]
     public async Task Other_language_than_requested_carries_a_note()
     {
         _runner.Info = Info(new CaptionTrackInfo("es", true, true), new CaptionTrackInfo("en", true, false));

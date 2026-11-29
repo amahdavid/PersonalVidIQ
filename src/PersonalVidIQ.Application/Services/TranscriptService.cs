@@ -66,7 +66,7 @@ public sealed class TranscriptService(
             IReadOnlyList<CaptionSegment> segments;
             try
             {
-                segments = Json3Parser.Parse(json);
+                segments = Json3Parser.Parse(json, choice.Track.IsAutomatic);
             }
             catch (JsonException ex)
             {

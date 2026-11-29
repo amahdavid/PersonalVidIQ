@@ -30,7 +30,7 @@ public sealed class Json3ParserTests
     [Fact]
     public void Collapses_rolling_auto_caption_duplicates()
     {
-        var segments = Json3Parser.Parse(Fixture("captions-auto.json3"));
+        var segments = Json3Parser.Parse(Fixture("captions-auto.json3"), isAutomatic: true);
 
         for (var i = 1; i < segments.Count; i++)
         {
@@ -44,12 +44,28 @@ public sealed class Json3ParserTests
     [Fact]
     public void Segments_do_not_overlap_the_next_one()
     {
-        var segments = Json3Parser.Parse(Fixture("captions-auto.json3"));
+        var segments = Json3Parser.Parse(Fixture("captions-auto.json3"), isAutomatic: true);
 
         for (var i = 1; i < segments.Count; i++)
         {
             Assert.True(segments[i - 1].StartSeconds + segments[i - 1].DurationSeconds <= segments[i].StartSeconds + 1e-9);
         }
+    }
+
+    [Fact]
+    public void Manual_cues_that_extend_the_previous_one_are_kept_intact()
+    {
+        var segments = Json3Parser.Parse("""{"events":[{"tStartMs":0,"dDurationMs":1000,"segs":[{"utf8":"No."}]},{"tStartMs":1000,"dDurationMs":1000,"segs":[{"utf8":"No. way"}]}]}""");
+
+        Assert.Equal(["No.", "No. way"], segments.Select(s => s.Text).ToArray());
+    }
+
+    [Fact]
+    public void Manual_cues_that_repeat_are_both_kept()
+    {
+        var segments = Json3Parser.Parse("""{"events":[{"tStartMs":0,"dDurationMs":1000,"segs":[{"utf8":"Yeah."}]},{"tStartMs":1000,"dDurationMs":1000,"segs":[{"utf8":"Yeah."}]}]}""");
+
+        Assert.Equal(["Yeah.", "Yeah."], segments.Select(s => s.Text).ToArray());
     }
 
     [Fact]
