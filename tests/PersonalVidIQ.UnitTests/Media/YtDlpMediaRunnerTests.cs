@@ -109,6 +109,11 @@ public sealed class YtDlpMediaRunnerTests : IDisposable
     [Theory]
     [InlineData("ERROR: [youtube] abc: Private video. Sign in if you've been granted access")]
     [InlineData("ERROR: [youtube] abc: Join this channel to get access to members-only content")]
+    [InlineData("ERROR: [youtube] abc: Sign in to confirm your age. This video may be inappropriate for some users.")]
+    [InlineData("ERROR: [youtube] abc: This video is age-restricted and only available on YouTube.")]
+    [InlineData("ERROR: [youtube] abc: This live event will begin in 3 days.")]
+    [InlineData("ERROR: [youtube] abc: Premieres in 2 hours")]
+    [InlineData("ERROR: [youtube] abc: SIGN IN TO CONFIRM YOUR AGE")]
     public async Task Private_or_members_video_is_unavailable(string stderr)
     {
         _process.Respond = _ => new ProcessResult(1, string.Empty, stderr, false);
@@ -116,6 +121,16 @@ public sealed class YtDlpMediaRunnerTests : IDisposable
         var ex = await Assert.ThrowsAsync<YouTubeApiException>(() => Create().GetInfoAsync("dQw4w9WgXcQ", TestContext.Current.CancellationToken));
 
         Assert.Equal(YouTubeErrorKind.VideoUnavailable, ex.Kind);
+    }
+
+    [Fact]
+    public async Task Bot_check_stays_a_media_tool_failure()
+    {
+        _process.Respond = _ => new ProcessResult(1, string.Empty, "ERROR: [youtube] abc: Sign in to confirm you're not a bot", false);
+
+        var ex = await Assert.ThrowsAsync<YouTubeApiException>(() => Create().GetInfoAsync("dQw4w9WgXcQ", TestContext.Current.CancellationToken));
+
+        Assert.Equal(YouTubeErrorKind.MediaToolFailed, ex.Kind);
     }
 
     [Fact]
@@ -191,6 +206,8 @@ public sealed class YtDlpMediaRunnerTests : IDisposable
         Assert.Contains("--write-auto-subs", call.ArgumentList);
         Assert.Equal("en-orig", call.ArgumentList[call.ArgumentList.IndexOf("--sub-langs") + 1]);
         Assert.Contains("json3", call.ArgumentList);
+        Assert.True(Directory.Exists(_tempRoot));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_tempRoot));
     }
 
     [Fact]
@@ -323,7 +340,7 @@ public sealed class YtDlpMediaRunnerTests : IDisposable
                 return new ProcessResult(0, "https://stream.example/v.mp4", string.Empty, false);
             }
 
-            if (i.ArgumentList.Contains("wv*"))
+            if (i.ArgumentList.Contains("wv"))
             {
                 var template = Arg(i, "-o");
                 folder = Path.GetDirectoryName(template);
@@ -348,7 +365,7 @@ public sealed class YtDlpMediaRunnerTests : IDisposable
         var frames = await Create().GetFramesAsync("dQw4w9WgXcQ", [5, 15], TestContext.Current.CancellationToken);
 
         Assert.Equal(2, frames.Count);
-        var download = _process.Calls.Single(c => c.ArgumentList.Contains("wv*"));
+        var download = _process.Calls.Single(c => c.ArgumentList.Contains("wv"));
         Assert.EndsWith("video.%(ext)s", Arg(download, "-o"), StringComparison.Ordinal);
         Assert.EndsWith("video.mp4", _process.Calls[^1].ArgumentList[_process.Calls[^1].ArgumentList.IndexOf("-i") + 1], StringComparison.Ordinal);
         Assert.NotNull(folder);
@@ -378,7 +395,7 @@ public sealed class YtDlpMediaRunnerTests : IDisposable
         var frames = await Create().GetFramesAsync("dQw4w9WgXcQ", [10, 20, 30], TestContext.Current.CancellationToken);
 
         Assert.Equal([10, 30], frames.Select(f => f.TimestampSeconds));
-        Assert.DoesNotContain(_process.Calls, c => c.ArgumentList.Contains("wv*"));
+        Assert.DoesNotContain(_process.Calls, c => c.ArgumentList.Contains("wv"));
     }
 
     [Fact]

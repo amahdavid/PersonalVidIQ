@@ -50,7 +50,7 @@ public sealed class YtDlpMediaRunner(IOptions<MediaOptions> options, IProcessRun
             throw new YouTubeApiException(YouTubeErrorKind.InvalidInput, $"'{track.Language}' is not a usable caption language code.");
         }
 
-        var folder = MediaTempFolder.Create();
+        var folder = MediaTempFolder.Create(tempRoot);
         try
         {
             await RunYtDlpAsync(
@@ -122,7 +122,7 @@ public sealed class YtDlpMediaRunner(IOptions<MediaOptions> options, IProcessRun
 
         // Every seek on the stream failed (some formats can't be seeked remotely): download the smallest video once and cut frames locally.
         await RunYtDlpAsync(
-            ["-f", "wv*", "-o", Path.Combine(folder, "video.%(ext)s"), "--no-warnings", "--no-playlist", WatchUrl(id)],
+            ["-f", "wv", "-o", Path.Combine(folder, "video.%(ext)s"), "--no-warnings", "--no-playlist", WatchUrl(id)],
             TimeSpan.FromSeconds(_options.WatchTimeoutSeconds),
             cancellationToken);
         var file = Directory.EnumerateFiles(folder, "video.*").FirstOrDefault()
@@ -252,9 +252,13 @@ public sealed class YtDlpMediaRunner(IOptions<MediaOptions> options, IProcessRun
             || l.Contains("members-only", StringComparison.OrdinalIgnoreCase)
             || l.Contains("Video unavailable", StringComparison.OrdinalIgnoreCase)
             || l.Contains("This video is not available", StringComparison.OrdinalIgnoreCase)
-            || l.Contains("has been removed", StringComparison.OrdinalIgnoreCase)))
+            || l.Contains("has been removed", StringComparison.OrdinalIgnoreCase)
+            || l.Contains("Sign in to confirm your age", StringComparison.OrdinalIgnoreCase)
+            || l.Contains("age-restricted", StringComparison.OrdinalIgnoreCase)
+            || l.Contains("This live event will begin in", StringComparison.OrdinalIgnoreCase)
+            || l.Contains("Premieres in", StringComparison.OrdinalIgnoreCase)))
         {
-            return new YouTubeApiException(YouTubeErrorKind.VideoUnavailable, $"The video is private, members-only, removed or otherwise unavailable. yt-dlp said: {tail}");
+            return new YouTubeApiException(YouTubeErrorKind.VideoUnavailable, $"The video is private, members-only, age-restricted, not yet live, removed or otherwise unavailable. yt-dlp said: {tail}");
         }
 
         return new YouTubeApiException(YouTubeErrorKind.MediaToolFailed, $"yt-dlp exited with code {result.ExitCode}. Last output: {tail}. {UpgradeHint}");

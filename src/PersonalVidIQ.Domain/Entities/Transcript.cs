@@ -20,7 +20,7 @@ public sealed class Transcript
     /// <summary>Other usable caption languages the video has (never machine translations).</summary>
     public string[] OtherLanguages { get; set; } = [];
 
-    /// <summary>Why this track was chosen when it is not in the requested language.</summary>
+    /// <summary>Unused: the language note is built per request at read time. Kept so no migration is needed.</summary>
     public string? Note { get; set; }
 
     public required string SegmentsJson { get; set; }

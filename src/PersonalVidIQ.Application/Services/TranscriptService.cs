@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using PersonalVidIQ.Application.DTOs.Media;
@@ -38,7 +39,7 @@ public sealed class TranscriptService(
             var cached = await store.GetFreshAsync(id, CaptionTrackSelector.LanguageCode(language), cancellationToken);
             if (cached is not null)
             {
-                return Build(cached, query, o);
+                return Build(cached, query, o, languages);
             }
         }
 
@@ -91,14 +92,13 @@ public sealed class TranscriptService(
                     .Where(l => l != code)
                     .Distinct(StringComparer.Ordinal)
                     .ToArray(),
-                Note = choice.Note,
                 SegmentsJson = SerializeSegments(segments),
                 FetchedAtUtc = timeProvider.GetUtcNow(),
             };
             await store.SaveAsync(transcript, cancellationToken);
         }
 
-        return Build(transcript, query, o);
+        return Build(transcript, query, o, languages);
     }
 
     public async Task<IReadOnlyList<CaptionSegment>?> GetCachedSegmentsAsync(string videoId, CancellationToken cancellationToken)
@@ -110,14 +110,15 @@ public sealed class TranscriptService(
     private static IReadOnlyList<CaptionSegment> Deserialize(Transcript t) =>
         JsonSerializer.Deserialize<List<CaptionSegment>>(t.SegmentsJson, Json) ?? [];
 
-    private static TranscriptReport Build(Transcript t, TranscriptQuery query, MediaOptions o)
+    private static TranscriptReport Build(Transcript t, TranscriptQuery query, MediaOptions o, IReadOnlyList<string> requestedLanguages)
     {
         var formatted = TranscriptFormatter.Format(Deserialize(t), query.Timestamps, query.StartSeconds, query.EndSeconds, o.MaxTranscriptChars);
 
         var notes = new List<string>();
-        if (t.Note is not null)
+        // Built per request, never stored: the same cached transcript answers requests in different languages.
+        if (CaptionTrackSelector.LanguageNote(requestedLanguages, t.Language, t.Kind == "auto_generated") is { } languageNote)
         {
-            notes.Add(t.Note);
+            notes.Add(languageNote);
         }
 
         if (t.Kind == "auto_generated")
@@ -127,7 +128,7 @@ public sealed class TranscriptService(
 
         if (formatted.Truncated && formatted.ContinueFromSeconds is { } next)
         {
-            notes.Add($"Output was cut at a paragraph boundary to fit the size limit. Call again with startSeconds = {next} to continue.");
+            notes.Add($"Output was cut at a paragraph boundary to fit the size limit. Call again with startSeconds = {next.ToString(CultureInfo.InvariantCulture)} to continue.");
         }
 
         if (formatted.Text.Length == 0)

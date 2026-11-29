@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using PersonalVidIQ.Application.Interfaces;
@@ -132,6 +133,50 @@ public sealed class TranscriptServiceTests
         Assert.Equal("es", report.Language);
         Assert.Contains(report.Notes, n => n.Contains("not in the requested language", StringComparison.Ordinal));
         Assert.Equal("es", _runner.LastTrack!.Language);
+    }
+
+    [Fact]
+    public async Task Language_note_is_built_at_read_time_from_the_requested_language()
+    {
+        _store.Rows.Add(StoredTranscript("es", fetched: _time.GetUtcNow()));
+
+        var same = await Create().GetTranscriptAsync(Query("es"), Ct);
+        Assert.DoesNotContain(same.Notes, n => n.Contains("not in the requested language", StringComparison.Ordinal));
+
+        _runner.Info = Info(new CaptionTrackInfo("es", false, true));
+        var other = await Create().GetTranscriptAsync(Query("en"), Ct);
+        Assert.Equal("es", other.Language);
+        Assert.Contains(other.Notes, n => n.Contains("not in the requested language", StringComparison.Ordinal) && n.Contains("(en)", StringComparison.Ordinal));
+        Assert.All(_store.Saved, t => Assert.Null(t.Note));
+    }
+
+    [Fact]
+    public async Task Continuation_note_uses_the_invariant_culture()
+    {
+        var segments = Enumerable.Range(0, 40).Select(i => new CaptionSegment(i * 2.5, 2.5, new string('x', 100))).ToList();
+        _store.Rows.Add(new Transcript
+        {
+            VideoId = VideoId,
+            Language = "en",
+            Kind = "manual",
+            SegmentsJson = TranscriptService.SerializeSegments(segments),
+            FetchedAtUtc = _time.GetUtcNow(),
+        });
+        var service = new TranscriptService(_runner, _store, Options.Create(new MediaOptions { PreferredCaptionLanguages = ["en"], MaxTranscriptChars = 1000 }), _time);
+        var original = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+        try
+        {
+            var report = await service.GetTranscriptAsync(Query(), Ct);
+
+            Assert.True(report.Truncated);
+            var note = Assert.Single(report.Notes, n => n.Contains("startSeconds = ", StringComparison.Ordinal));
+            Assert.Matches(@"startSeconds = \d+(\.\d+)? to continue", note);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
     }
 
     [Fact]

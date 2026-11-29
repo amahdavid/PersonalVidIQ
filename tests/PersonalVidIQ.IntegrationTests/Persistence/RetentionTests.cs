@@ -125,7 +125,8 @@ public sealed class RetentionTests(DatabaseFixture db) : IAsyncLifetime
         var options = Options.Create(new DataCollectionOptions { SnapshotRetentionDays = 7 });
         var videos = new VideoStore(db.Factory, _time);
         await videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now.AddDays(-10))], TrackingSource.Manual, Ct);
-        await videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now.AddDays(-2)) with { Title = "Renamed" }], null, Ct);
+        await videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now.AddDays(-8)) with { Title = "Renamed" }], null, Ct);
+        await videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now.AddDays(-2)) with { Title = "Renamed" }], null, Ct); // confirms v2
         Assert.Equal(2, (await videos.GetVersionsAsync("aaaaaaaaaaa", Ct)).Count);
 
         var result = await new RetentionService(db.Factory, options, MediaOptionsFor(), _time, NullLogger<RetentionService>.Instance).PurgeAsync(Ct);
@@ -183,13 +184,30 @@ public sealed class RetentionTests(DatabaseFixture db) : IAsyncLifetime
     {
         var videos = new VideoStore(db.Factory, _time);
         await videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now.AddDays(-50))], TrackingSource.Manual, Ct);
-        await videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now.AddDays(-40)) with { Title = "Renamed" }], null, Ct);
+        await videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now.AddDays(-35)) with { Title = "Renamed" }], null, Ct);
         await videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now.AddDays(-1)) with { Title = "Renamed" }], null, Ct);
 
         var result = await Retention().PurgeAsync(Ct);
 
         Assert.Equal(1, result.MetadataVersionsDeleted);
         Assert.Equal("Renamed", Assert.Single(await videos.GetVersionsAsync("aaaaaaaaaaa", Ct)).Title);
+    }
+
+    [Fact]
+    public async Task Superseded_version_is_kept_when_its_replacement_is_recent_so_the_change_stays_visible()
+    {
+        var videos = new VideoStore(db.Factory, _time);
+        await videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now.AddDays(-40))], TrackingSource.Manual, Ct);
+        await videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now.AddDays(-6))], null, Ct); // confirms v1
+        await videos.UpsertAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now.AddDays(-5)) with { Title = "Renamed" }], null, Ct);
+
+        var result = await Retention().PurgeAsync(Ct);
+
+        Assert.Equal(0, result.MetadataVersionsDeleted);
+        var versions = await videos.GetVersionsAsync("aaaaaaaaaaa", Ct);
+        Assert.Equal(2, versions.Count);
+        Assert.Equal(PersonalVidIQ.Application.Analytics.MetadataChange.Title,
+            PersonalVidIQ.Application.Analytics.MetadataChangeDetector.Compare(versions[0], versions[1]));
     }
 
     [Fact]

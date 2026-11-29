@@ -154,7 +154,7 @@
 
 - [ ] **Step 1: Write failing tests**
   - Planner: `Whole_video_skips_first_and_last_percent` (duration 1000, 10 frames: first ≥ 10, last ≤ 990, evenly spaced); `Range_is_respected` (start 0, end 30, 6 frames: all within 0–30); `Clamps_frames_to_4_to_20`; `End_past_duration_is_clamped`.
-  - Runner frames (fake process runner): first call is `yt-dlp -g -f "bv*[height<=480][ext=mp4]/bv*[height<=480]/w"`; then one ffmpeg call per timestamp with args `-ss <t> -i <url> -frames:v 1 -vf scale=640:-2 -q:v 4 <tmp>/f<n>.jpg`; at most 4 ffmpeg calls run at once; when every ffmpeg seek fails, it falls back to `yt-dlp -f "wv*" -o <tmp>/video.%(ext)s` and extracts from the file; the temp folder no longer exists afterwards, on success or failure.
+  - Runner frames (fake process runner): first call is `yt-dlp -g -f "bv*[height<=480][ext=mp4]/bv*[height<=480]/w"`; then one ffmpeg call per timestamp with args `-ss <t> -i <url> -frames:v 1 -vf scale=640:-2 -q:v 4 <tmp>/f<n>.jpg`; at most 4 ffmpeg calls run at once; when every ffmpeg seek fails, it falls back to `yt-dlp -f "wv" -o <tmp>/video.%(ext)s` and extracts from the file; the temp folder no longer exists afterwards, on success or failure.
   - WatchService: attaches the cached transcript paragraph overlapping each frame; with no cached transcript, `TranscriptExcerpt` is null and Notes says "No cached transcript; call get_video_transcript first to see what's said at each frame"; live video → `VideoUnavailable`.
 
 - [ ] **Step 2: Run them and see them fail**

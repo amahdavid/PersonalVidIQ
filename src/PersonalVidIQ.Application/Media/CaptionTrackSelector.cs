@@ -29,10 +29,20 @@ public static class CaptionTrackSelector
             return null;
         }
 
-        var kind = fallback.IsAutomatic ? "auto-generated" : "manual";
-        return new TrackChoice(
-            fallback,
-            $"No captions in the requested language ({string.Join(", ", preferredLanguages)}). Returned the video's own {kind} '{LanguageCode(fallback.Language)}' captions, which are not in the requested language. Machine translations are never used.");
+        return new TrackChoice(fallback, LanguageNote(preferredLanguages, fallback.Language, fallback.IsAutomatic));
+    }
+
+    /// <summary>The "not in the requested language" note, or null when the track's language matches one of the requested ones.</summary>
+    public static string? LanguageNote(IReadOnlyList<string> requestedLanguages, string trackLanguage, bool isAutomatic)
+    {
+        var have = BaseLanguage(trackLanguage);
+        if (requestedLanguages.Any(r => BaseLanguage(r) == have))
+        {
+            return null;
+        }
+
+        var kind = isAutomatic ? "auto-generated" : "manual";
+        return $"No captions in the requested language ({string.Join(", ", requestedLanguages)}). Returned the video's own {kind} '{LanguageCode(trackLanguage)}' captions, which are not in the requested language. Machine translations are never used.";
     }
 
     /// <summary>yt-dlp marks a video's original auto track as "xx-orig"; the language itself is "xx".</summary>

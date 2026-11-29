@@ -10,7 +10,7 @@ namespace PersonalVidIQ.Infrastructure.Persistence;
 /// Deletes stored YouTube data that is past its allowed age:
 /// snapshots older than the retention window, untracked videos/channels not refreshed within
 /// StaleMetadataDays (their metadata versions cascade), expired search cache rows, old quota bookkeeping, cached
-/// transcripts, and metadata versions that are superseded and older than the retention window (or are the latest
+/// transcripts, and metadata versions whose replacement is older than the retention window (or are the latest
 /// and haven't been confirmed within it).
 /// </summary>
 public sealed class RetentionService(
@@ -41,11 +41,16 @@ public sealed class RetentionService(
         var quota = await db.QuotaUsage.Where(q => q.QuotaDayStartUtc < quotaCutoff).ExecuteDeleteAsync(cancellationToken);
         await db.CollectionRuns.Where(r => r.StartedAtUtc < quotaCutoff).ExecuteDeleteAsync(cancellationToken);
         var transcripts = await db.Transcripts.Where(t => t.FetchedAtUtc < transcriptCutoff).ExecuteDeleteAsync(cancellationToken);
-        // A superseded version goes once it is older than the window; the latest goes only once nothing has confirmed it
-        // for that long, so a stable video keeps its baseline.
+        // A superseded version goes once the version that replaced it (the next newer one) was captured before the cutoff,
+        // so the change itself is still visible while it is inside the window. The latest goes only once nothing has
+        // confirmed it for that long, so a stable video keeps its baseline.
         var versions = await db.VideoMetadataVersions
             .Where(m => db.VideoMetadataVersions.Any(n => n.VideoId == m.VideoId && (n.CapturedAtUtc > m.CapturedAtUtc || (n.CapturedAtUtc == m.CapturedAtUtc && n.Id > m.Id)))
-                ? m.CapturedAtUtc < snapshotCutoff
+                ? db.VideoMetadataVersions
+                    .Where(n => n.VideoId == m.VideoId && (n.CapturedAtUtc > m.CapturedAtUtc || (n.CapturedAtUtc == m.CapturedAtUtc && n.Id > m.Id)))
+                    .OrderBy(n => n.CapturedAtUtc).ThenBy(n => n.Id)
+                    .Select(n => n.CapturedAtUtc)
+                    .First() < snapshotCutoff
                 : m.LastConfirmedAtUtc < snapshotCutoff)
             .ExecuteDeleteAsync(cancellationToken);
 

@@ -60,7 +60,7 @@ public sealed class ChangeHistoryService(
 
         if (!tracked && changes.Count == 0)
         {
-            notes.Add(NoHistoryNote);
+            notes.Add($"No changes seen since {versions[0].CapturedAtUtc:u}; track it with track_video to catch thumbnail changes.");
         }
         else if (!tracked)
         {

@@ -44,7 +44,7 @@ public sealed class ChangeHistoryServiceTests
     }
 
     [Fact]
-    public async Task Untracked_video_with_only_a_baseline_has_no_history_yet()
+    public async Task Untracked_video_with_only_a_baseline_says_no_changes_since_history_starts()
     {
         _videos.Versions[Id] = [Version(0, "Title")];
 
@@ -52,7 +52,9 @@ public sealed class ChangeHistoryServiceTests
 
         Assert.False(report.IsTracked);
         Assert.Empty(report.Changes);
-        Assert.Contains("no history yet; track it with track_video", report.Notes);
+        Assert.NotNull(report.HistoryStartsUtc);
+        Assert.Contains($"No changes seen since {report.HistoryStartsUtc:u}; track it with track_video to catch thumbnail changes.", report.Notes);
+        Assert.DoesNotContain("no history yet; track it with track_video", report.Notes);
     }
 
     [Fact]
