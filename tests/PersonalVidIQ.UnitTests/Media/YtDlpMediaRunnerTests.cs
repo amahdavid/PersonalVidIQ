@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using System.Diagnostics;
 using Microsoft.Extensions.Options;
 using PersonalVidIQ.Application.Media;
@@ -62,6 +63,7 @@ public sealed class YtDlpMediaRunnerTests : IDisposable
         Assert.Contains("https://www.youtube.com/watch?v=dQw4w9WgXcQ", call.ArgumentList);
         Assert.Contains("-J", call.ArgumentList);
         Assert.False(call.UseShellExecute);
+        Assert.True(call.RedirectStandardInput);
     }
 
     [Fact]
@@ -140,5 +142,32 @@ public sealed class YtDlpMediaRunnerTests : IDisposable
         Assert.True(es.IsAutomatic && es.IsOriginalLanguage);
         var en = Assert.Single(info.Tracks, t => t.Language == "en");
         Assert.True(en.IsAutomatic && !en.IsOriginalLanguage);
+    }
+
+    [Fact]
+    public void Preferred_languages_from_config_replace_the_default()
+    {
+        // Layered like the host: appsettings.json says ["en"], a later source overrides index 0.
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Media:PreferredCaptionLanguages:0"] = "en" })
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Media:PreferredCaptionLanguages:0"] = "es" })
+            .Build();
+
+        var bound = config.GetSection(MediaOptions.SectionName).Get<MediaOptions>()!;
+
+        Assert.Equal(["es"], bound.PreferredCaptionLanguages);
+    }
+
+    [Fact]
+    public void Empty_preferred_languages_fail_validation()
+    {
+        var options = new MediaOptions { PreferredCaptionLanguages = [] };
+        var results = new List<System.ComponentModel.DataAnnotations.ValidationResult>();
+        var ok = System.ComponentModel.DataAnnotations.Validator.TryValidateObject(
+            options,
+            new System.ComponentModel.DataAnnotations.ValidationContext(options),
+            results,
+            validateAllProperties: true);
+        Assert.False(ok);
     }
 }

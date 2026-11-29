@@ -10,7 +10,7 @@ public sealed class ProcessRunner : IProcessRunner
     {
         info.RedirectStandardOutput = true;
         info.RedirectStandardError = true;
-        info.RedirectStandardInput = false;
+        info.RedirectStandardInput = true; // never share the MCP server's stdin (the protocol stream) with a child
         info.UseShellExecute = false;
         info.CreateNoWindow = true;
 
@@ -23,6 +23,7 @@ public sealed class ProcessRunner : IProcessRunner
         process.ErrorDataReceived += (_, e) => Append(stderr, e.Data, errorDone);
 
         process.Start();
+        process.StandardInput.Close();
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 

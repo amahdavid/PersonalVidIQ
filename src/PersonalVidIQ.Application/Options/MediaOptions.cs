@@ -31,6 +31,7 @@ public sealed class MediaOptions
     [Range(0, 7)]
     public int TranscriptCacheDays { get; set; } = 7;
 
-    /// <summary>Caption languages to prefer, in order. Nothing is translated; see get_transcript.</summary>
-    public List<string> PreferredCaptionLanguages { get; set; } = ["en"];
+    /// <summary>Caption languages to prefer, in order. The default ("en") lives in appsettings.json, not in code: the config binder appends to any non-empty default, array or list, so a code default would turn an override of ["es"] into ["en","es"]. Configuration layers merge by index, so an override of index 0 replaces it. Nothing is translated; see get_transcript.</summary>
+    [MinLength(1)]
+    public string[] PreferredCaptionLanguages { get; set; } = [];
 }

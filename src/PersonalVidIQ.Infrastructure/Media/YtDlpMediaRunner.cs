@@ -158,7 +158,7 @@ public sealed class YtDlpMediaRunner(IOptions<MediaOptions> options, IProcessRun
 
     private ProcessStartInfo CreateStartInfo(string fileName, IEnumerable<string> args)
     {
-        var info = new ProcessStartInfo(fileName) { UseShellExecute = false };
+        var info = new ProcessStartInfo(fileName) { UseShellExecute = false, RedirectStandardInput = true };
         foreach (var arg in args)
         {
             info.ArgumentList.Add(arg);
