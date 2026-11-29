@@ -11,6 +11,15 @@ public static class EarningsCalculator
     public const string NotRevenueNote =
         "An estimate from assumed RPM (USD per 1,000 views), not YouTube revenue data: real RPM depends on audience, geography, season, ad mix and format, and not every view earns.";
 
+    /// <summary>Caveats every earnings report states (video, views and channel, available or not).</summary>
+    public static readonly IReadOnlyList<string> RequiredNotes =
+    [
+        NotRevenueNote,
+        "Not all views are monetised: Shorts, ad-blocked, Premium, non-advertiser-friendly or unclaimed-content views may earn nothing.",
+        "The channel may not be in the YouTube Partner Programme, in which case it may earn nothing from ads at all.",
+        "RPM varies a lot by audience country and niche; treat the default range as a rough placeholder and set rpmLow and rpmHigh when you know better.",
+    ];
+
     public static (CalculatedMetric Low, CalculatedMetric High) ForViews(long views, RpmRange rpm) =>
         Estimate(views, rpm, "estimated_earnings", "the views given");
 
@@ -40,7 +49,7 @@ public static class EarningsCalculator
         1,
         [
             $"RPM {range.Low:0.####}-{range.High:0.####} USD per 1,000 views (origin: {range.Origin}).",
-            NotRevenueNote,
+            .. RequiredNotes,
             CalculatedMetric.Disclaimer,
         ]);
 }

@@ -107,7 +107,7 @@ public sealed class EarningsService(
 
         var rpm = givenRpm ?? (effective == VideoFormat.Short ? ShortsRpm : LongFormRpm);
         notes.Add(CommonNote(rpm));
-        notes.Add(EarningsCalculator.NotRevenueNote);
+        notes.AddRange(EarningsCalculator.RequiredNotes);
 
         var (low, high) = EarningsCalculator.ForViews(views, rpm);
         return new EarningsReport("views", EarningsCalculator.Unit, null, null, null, effective, views, null, rpm, null, null, low, high, null, null, notes);
@@ -131,7 +131,7 @@ public sealed class EarningsService(
 
         var rpm = givenRpm ?? (format == VideoFormat.Short ? ShortsRpm : LongFormRpm);
         notes.Add(CommonNote(rpm));
-        notes.Add(EarningsCalculator.NotRevenueNote);
+        notes.AddRange(EarningsCalculator.RequiredNotes);
 
         var rate = LifetimeAverage.ViewsPerDay(data.ViewCount, data.PublishedAtUtc, now);
 
@@ -164,7 +164,7 @@ public sealed class EarningsService(
         var channel = await loader.GetChannelAsync(channelInput, cancellationToken);
         var now = timeProvider.GetUtcNow();
         var retentionDays = collectionOptions.Value.SnapshotRetentionDays;
-        var notes = new List<string> { EarningsCalculator.NotRevenueNote };
+        var notes = new List<string>(EarningsCalculator.RequiredNotes);
 
         var growth = await GrowthPerDayAsync(channel.Id, now.AddDays(-retentionDays), retentionDays, cancellationToken);
         if (growth.Value is null)
@@ -280,6 +280,7 @@ public sealed class EarningsService(
             if (share is not null)
             {
                 var basis = $"latest stored view counts of {storedViews.Count} stored videos";
+                AddExcludedNote(notes, storedViews);
                 notes.Add($"Shorts share worked out from the {basis} (units: views, not video counts).");
                 return (share.Value, basis);
             }
@@ -296,11 +297,21 @@ public sealed class EarningsService(
             return null;
         }
 
+        AddExcludedNote(notes, live);
         var liveBasis = $"current views of the channel's latest {live.Count.ToString(CultureInfo.InvariantCulture)} uploads (a live read, up to {LiveUploadsForShare})";
         notes.Add(storedViews.Count < MinStoredVideosForShare
             ? $"Only {storedViews.Count} of this channel's videos are stored (fewer than {MinStoredVideosForShare}), so the Shorts share uses the latest 50 uploads read live: {liveBasis}. Units: views, not video counts."
             : $"The stored videos had no usable views, so the Shorts share uses the latest 50 uploads read live: {liveBasis}. Units: views, not video counts.");
         return (liveShare.Value, liveBasis);
+    }
+
+    private static void AddExcludedNote(List<string> notes, IReadOnlyList<(VideoFormat Format, long Views)> items)
+    {
+        var unknown = items.Count(i => i.Format == VideoFormat.Unknown);
+        if (unknown > 0)
+        {
+            notes.Add($"{unknown} live/premiere video(s) without a known format were left out of the Shorts share.");
+        }
     }
 
     /// <summary>Shorts views ÷ views of all videos whose format is known; null when there are none or they have no views.</summary>

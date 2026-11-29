@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using PersonalVidIQ.Application.DTOs.Analysis;
 using PersonalVidIQ.Application.DTOs.YouTube;
 using PersonalVidIQ.Application.Interfaces;
 using PersonalVidIQ.Application.Options;
@@ -229,5 +230,44 @@ public sealed class EarningsServiceTests
         Assert.Equal(3000, report.MonthlyLow!.Value);
         Assert.Equal(6000, report.MonthlyHigh!.Value);
         Assert.Contains(report.Notes, n => n.Contains("not blended", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static void AssertFourThemes(EarningsReport report)
+    {
+        string[] themes = ["not all views are monetised", "partner programme", "audience country and niche", "not youtube revenue data"];
+        foreach (var theme in themes)
+        {
+            Assert.Contains(report.Notes, n => n.Contains(theme, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    [Fact]
+    public async Task Every_report_carries_the_four_required_caveats()
+    {
+        _youtube.Videos[VideoId] = Video(VideoId, 900, 100_000);
+        AssertFourThemes(await Create().EstimateAsync(new EarningsQuery(VideoId, null, null, null, null, null), Ct));
+        AssertFourThemes(await Create().EstimateAsync(new EarningsQuery(null, 1000, null, null, null, null), Ct));
+
+        ChannelWithSnapshots((-0.5, 1_000), (0, 2_000)); // unavailable channel
+        AssertFourThemes(await Create().EstimateAsync(new EarningsQuery(null, null, ChannelId, null, null, null), Ct));
+
+        _snapshots.ChannelHistory.Clear();
+        ChannelWithSnapshots((-10, 1_000_000), (0, 2_000_000));
+        StoredVideos(5, 100, 5, 900);
+        AssertFourThemes(await Create().EstimateAsync(new EarningsQuery(null, null, ChannelId, null, null, null), Ct));
+    }
+
+    [Fact]
+    public async Task Unknown_format_videos_left_out_of_the_share_are_stated()
+    {
+        ChannelWithSnapshots((-10, 1_000_000), (0, 2_000_000));
+        StoredVideos(5, 100, 5, 900);
+        _videos.ByChannel[ChannelId].Add(new Video { YouTubeVideoId = "u0000000000", Title = "live", DurationSeconds = 0 });
+        _snapshots.VideoHistory["u0000000000"] = [new Observation(Now.AddDays(-1), 5000)];
+
+        var report = await Create().EstimateAsync(new EarningsQuery(null, null, ChannelId, null, null, null), Ct);
+
+        Assert.Equal(0.1, report.ShortsViewShare!.Value, 6);
+        Assert.Contains(report.Notes, n => n.Contains("1 live/premiere video(s) without a known format were left out", StringComparison.Ordinal));
     }
 }
