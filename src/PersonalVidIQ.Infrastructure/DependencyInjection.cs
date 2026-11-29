@@ -38,6 +38,10 @@ public static class DependencyInjection
             .Bind(configuration.GetSection(CommentOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
+        services.AddOptions<EarningsOptions>()
+            .Bind(configuration.GetSection(EarningsOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
         services.AddSingleton<IProcessRunner, ProcessRunner>();
         services.AddSingleton<IMediaToolRunner, YtDlpMediaRunner>();
 

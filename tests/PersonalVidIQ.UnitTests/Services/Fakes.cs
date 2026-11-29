@@ -146,7 +146,11 @@ internal sealed class FakeVideoStore : IVideoStore
     public Task<bool> SetTrackedAsync(string youTubeVideoId, bool tracked, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<int> UntrackChannelVideosAsync(string youTubeChannelId, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<IReadOnlyList<Video>> ListTrackedAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
-    public Task<IReadOnlyList<Video>> ListByChannelAsync(string youTubeChannelId, CancellationToken cancellationToken) => throw new NotSupportedException();
+    /// <summary>Stored videos per YouTube channel id.</summary>
+    public Dictionary<string, List<Video>> ByChannel { get; } = new();
+
+    public Task<IReadOnlyList<Video>> ListByChannelAsync(string youTubeChannelId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Video>>(ByChannel.TryGetValue(youTubeChannelId, out var list) ? list : []);
 }
 
 internal sealed class FakeChannelStore : IChannelStore
