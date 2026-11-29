@@ -22,4 +22,7 @@ public interface IResearchDataStore
     /// </summary>
     Task<IReadOnlyList<StoredVideoRecord>> GetChannelVideosAsync(
         IReadOnlyCollection<string>? channelIds, DateTimeOffset snapshotsSinceUtc, CancellationToken cancellationToken);
+
+    /// <summary>Every stored video of every stored channel, tracked or not, with titles and tags but no snapshots. No quota.</summary>
+    Task<IReadOnlyList<StoredVideoRecord>> GetAllVideosAsync(CancellationToken cancellationToken);
 }

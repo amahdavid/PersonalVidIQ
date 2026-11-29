@@ -25,6 +25,12 @@ public interface IYouTubeDataClient
     Task<IReadOnlyList<PlaylistVideo>> GetPlaylistVideosAsync(string playlistId, int maxResults, CancellationToken cancellationToken);
 
     /// <summary>
+    /// channelSections.list for one channel (1 unit): the ids of the channels it features in its channel-page sections.
+    /// Empty when it features none.
+    /// </summary>
+    Task<IReadOnlyList<string>> GetFeaturedChannelIdsAsync(string channelId, CancellationToken cancellationToken);
+
+    /// <summary>
     /// commentThreads.list for one video, one page of up to 100 threads (1 unit), each with up to 5 replies.
     /// A video with comments turned off throws <see cref="YouTubeApiException"/> (Other) with reason "commentsDisabled".
     /// </summary>

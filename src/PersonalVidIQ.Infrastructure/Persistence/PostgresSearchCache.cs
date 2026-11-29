@@ -9,6 +9,8 @@ namespace PersonalVidIQ.Infrastructure.Persistence;
 /// <summary>Search cache shared by every process. Expired rows are ignored on read and deleted by the retention purge.</summary>
 public sealed class PostgresSearchCache(IDbContextFactory<PersonalVidIQDbContext> contextFactory, TimeProvider timeProvider) : ISearchCache
 {
+    private const int MaxListed = 200;
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter() },
@@ -24,6 +26,20 @@ public sealed class PostgresSearchCache(IDbContextFactory<PersonalVidIQDbContext
             .SingleOrDefaultAsync(cancellationToken);
 
         return json is null ? null : JsonSerializer.Deserialize<SearchResult>(json, Json);
+    }
+
+    public async Task<IReadOnlyList<SearchResult>> ListRecentAsync(CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var rows = await db.SearchCache.AsNoTracking()
+            .Where(s => s.ExpiresAtUtc > now)
+            .OrderByDescending(s => s.CreatedAtUtc)
+            .Take(MaxListed)
+            .Select(s => s.ResultJson)
+            .ToListAsync(cancellationToken);
+
+        return rows.Select(json => JsonSerializer.Deserialize<SearchResult>(json, Json)).OfType<SearchResult>().ToList();
     }
 
     public async Task SetAsync(string key, SearchResult result, TimeSpan timeToLive, CancellationToken cancellationToken)

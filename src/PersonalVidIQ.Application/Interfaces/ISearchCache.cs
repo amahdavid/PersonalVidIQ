@@ -8,4 +8,7 @@ public interface ISearchCache
     Task<SearchResult?> GetAsync(string key, CancellationToken cancellationToken);
 
     Task SetAsync(string key, SearchResult result, TimeSpan timeToLive, CancellationToken cancellationToken);
+
+    /// <summary>Every unexpired cached search result, newest first (capped). No quota.</summary>
+    Task<IReadOnlyList<SearchResult>> ListRecentAsync(CancellationToken cancellationToken);
 }

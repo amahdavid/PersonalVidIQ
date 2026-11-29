@@ -75,6 +75,10 @@ internal sealed record CommentSnippet(string? TextDisplay, string? TextOriginal,
 
 internal sealed record CommentAuthorChannel(string? Value);
 
+internal sealed record ChannelSectionItem(string Id, ChannelSectionContentDetails? ContentDetails);
+
+internal sealed record ChannelSectionContentDetails(List<string>? Channels);
+
 internal sealed record ErrorResponse(ErrorBody? Error);
 
 internal sealed record ErrorBody(int Code, string? Message, List<ErrorDetail>? Errors);
@@ -89,5 +93,6 @@ internal sealed record ErrorDetail(string? Reason, string? Domain, string? Messa
 [JsonSerializable(typeof(ListResponse<SearchItem>))]
 [JsonSerializable(typeof(ListResponse<PlaylistItem>))]
 [JsonSerializable(typeof(ListResponse<CommentThreadItem>))]
+[JsonSerializable(typeof(ListResponse<ChannelSectionItem>))]
 [JsonSerializable(typeof(ErrorResponse))]
 internal sealed partial class YouTubeJsonContext : JsonSerializerContext;

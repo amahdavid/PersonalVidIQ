@@ -23,6 +23,7 @@ public static class DependencyInjection
         services.AddTransient<ICommentService, CommentService>();
         services.AddTransient<IChangeHistoryService, ChangeHistoryService>();
         services.AddTransient<IEarningsService, EarningsService>();
+        services.AddTransient<ISimilarChannelService, SimilarChannelService>();
         return services;
     }
 }

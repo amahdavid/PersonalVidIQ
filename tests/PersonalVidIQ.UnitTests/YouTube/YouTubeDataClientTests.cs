@@ -194,6 +194,34 @@ public sealed class YouTubeDataClientTests
         Assert.Single(_http.Requests);
     }
 
+    // ---- featured channels ----
+
+    [Fact]
+    public async Task Featured_channels_are_collected_from_every_section_and_cost_one_unit()
+    {
+        _http.RespondFixture("channelSections-featured");
+
+        var ids = await CreateClient().GetFeaturedChannelIdsAsync("UCaaaaaaaaaaaaaaaaaaaaaa", Ct);
+
+        Assert.Equal(["UCbbbbbbbbbbbbbbbbbbbbbb", "UCcccccccccccccccccccccc", "UCdddddddddddddddddddddd"], ids);
+        var request = Assert.Single(_http.Requests);
+        Assert.EndsWith("/channelSections", request.AbsolutePath, StringComparison.Ordinal);
+        Assert.Equal("contentDetails", Query(request)["part"]);
+        Assert.Equal("UCaaaaaaaaaaaaaaaaaaaaaa", Query(request)["channelId"]);
+        Assert.Equal(1, Ledger.GetUsage().UnitsUsed);
+    }
+
+    [Fact]
+    public async Task A_channel_with_no_sections_has_no_featured_channels()
+    {
+        _http.RespondFixture("channelSections-empty");
+
+        var ids = await CreateClient().GetFeaturedChannelIdsAsync("UCaaaaaaaaaaaaaaaaaaaaaa", Ct);
+
+        Assert.Empty(ids);
+        Assert.Equal(1, Ledger.GetUsage().UnitsUsed);
+    }
+
     // ---- playlist ----
 
     [Fact]

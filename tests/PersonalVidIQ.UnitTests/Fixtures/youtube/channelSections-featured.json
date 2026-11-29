@@ -1,0 +1,25 @@
+{
+  "kind": "youtube#channelSectionListResponse",
+  "etag": "x",
+  "items": [
+    {
+      "kind": "youtube#channelSection",
+      "id": "sec1",
+      "contentDetails": { "playlists": ["PLaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] }
+    },
+    {
+      "kind": "youtube#channelSection",
+      "id": "sec2",
+      "contentDetails": { "channels": ["UCbbbbbbbbbbbbbbbbbbbbbb", "UCcccccccccccccccccccccc"] }
+    },
+    {
+      "kind": "youtube#channelSection",
+      "id": "sec3",
+      "contentDetails": { "channels": ["UCdddddddddddddddddddddd", "UCbbbbbbbbbbbbbbbbbbbbbb"] }
+    },
+    {
+      "kind": "youtube#channelSection",
+      "id": "sec4"
+    }
+  ]
+}

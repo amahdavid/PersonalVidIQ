@@ -71,6 +71,23 @@ public sealed class QuotaAndCacheTests(DatabaseFixture db) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Search_cache_lists_only_unexpired_results_newest_first()
+    {
+        var cache = new PostgresSearchCache(db.Factory, _time);
+        SearchResult Result(string q, string channel) => new(
+            new SearchRequest(q), [new SearchHit("aaaaaaaaaaa", channel, "c", "t", "", TestData.Now, null)], 1, false, TestData.Now);
+
+        await cache.SetAsync("old", Result("old", "UCold"), TimeSpan.FromHours(1), Ct);
+        _time.Advance(TimeSpan.FromMinutes(10));
+        await cache.SetAsync("new", Result("new", "UCnew"), TimeSpan.FromHours(24), Ct);
+
+        Assert.Equal(["new", "old"], (await cache.ListRecentAsync(Ct)).Select(r => r.Request.Query));
+
+        _time.Advance(TimeSpan.FromHours(2));
+        Assert.Equal(["new"], (await cache.ListRecentAsync(Ct)).Select(r => r.Request.Query));
+    }
+
+    [Fact]
     public async Task Model_has_no_changes_missing_from_migrations()
     {
         await using var ctx = await db.Factory.CreateDbContextAsync(Ct);

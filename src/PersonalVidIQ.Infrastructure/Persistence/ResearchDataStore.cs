@@ -6,6 +6,29 @@ namespace PersonalVidIQ.Infrastructure.Persistence;
 
 public sealed class ResearchDataStore(IDbContextFactory<PersonalVidIQDbContext> contextFactory) : IResearchDataStore
 {
+    public async Task<IReadOnlyList<StoredVideoRecord>> GetAllVideosAsync(CancellationToken cancellationToken)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
+        var rows = await db.Videos.AsNoTracking()
+            .Where(v => v.Channel != null)
+            .Select(v => new
+            {
+                v.YouTubeVideoId,
+                ChannelId = v.Channel!.YouTubeChannelId,
+                ChannelTitle = v.Channel.Title,
+                v.Title,
+                v.Tags,
+                v.PublishedAtUtc,
+                v.DurationSeconds,
+                v.LiveBroadcastContent,
+            })
+            .ToListAsync(cancellationToken);
+
+        return rows.Select(r => new StoredVideoRecord(
+                r.YouTubeVideoId, r.ChannelId, r.ChannelTitle, r.Title, r.Tags, r.PublishedAtUtc, r.DurationSeconds, r.LiveBroadcastContent, []))
+            .ToList();
+    }
+
     public async Task<IReadOnlyList<StoredVideoRecord>> GetChannelVideosAsync(
         IReadOnlyCollection<string>? channelIds, DateTimeOffset snapshotsSinceUtc, CancellationToken cancellationToken)
     {

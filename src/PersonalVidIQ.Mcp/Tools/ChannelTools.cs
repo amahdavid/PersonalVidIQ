@@ -7,7 +7,7 @@ using PersonalVidIQ.Application.YouTube;
 namespace PersonalVidIQ.Mcp.Tools;
 
 [McpServerToolType]
-public sealed class ChannelTools(IResearchService research, IChannelResearchService channels)
+public sealed class ChannelTools(IResearchService research, IChannelResearchService channels, ISimilarChannelService similar)
 {
     private const string ChannelParam = "Channel as an @handle, a UC… channel id, or a channel URL.";
 
@@ -42,6 +42,16 @@ public sealed class ChannelTools(IResearchService research, IChannelResearchServ
         [Description("Period in days, 1-30. Default 7.")] int? periodDays = null,
         CancellationToken cancellationToken = default) =>
         ToolGuard.Run(() => channels.CompareChannelsAsync(channelList, periodDays ?? 7, cancellationToken));
+
+    [McpServerTool(Name = "find_similar_channels", Title = "Find similar channels", ReadOnly = true, OpenWorld = true)]
+    [Description("Channels related to a channel, with the evidence for each: channels it features, channels that show up alongside it in recent searches, " +
+                 "stored channels sharing its keywords, and (optional) a search of its top keywords. About 3 quota units; searchKeywords (0-2) adds 100 units each.")]
+    public Task<SimilarChannelsReport> FindSimilarChannels(
+        [Description(ChannelParam)] string channel,
+        [Description("How many channels to return, 1-25. Default 10.")] int maxResults = 10,
+        [Description("Search YouTube for the channel's top 1 or 2 keywords to find more channels. 0 (default) = no search; each search costs 100 quota units.")] int searchKeywords = 0,
+        CancellationToken cancellationToken = default) =>
+        ToolGuard.Run(() => similar.FindAsync(new SimilarChannelsQuery(channel, maxResults, searchKeywords), cancellationToken));
 
     internal static VideoFormat? ParseFormat(string? format) =>
         string.IsNullOrWhiteSpace(format) ? null : ToolGuard.ParseEnum(format, VideoFormat.Unknown, "format") switch

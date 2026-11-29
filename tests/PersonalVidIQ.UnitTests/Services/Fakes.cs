@@ -31,9 +31,33 @@ internal sealed class FakeYouTube : IYouTubeDataClient
     /// <summary>Video ids returned for any search.</summary>
     public List<string> SearchResults { get; } = [];
 
+    /// <summary>Every search.list request made.</summary>
+    public List<SearchRequest> SearchRequests { get; } = [];
+
+    /// <summary>When set, any search throws it (for example a SearchCapReached error).</summary>
+    public YouTubeApiException? SearchFailure { get; set; }
+
+    /// <summary>Featured channel ids (channelSections.list) per channel.</summary>
+    public Dictionary<string, List<string>> Featured { get; } = new();
+
+    /// <summary>Every channels.list batch requested, in order.</summary>
+    public List<IReadOnlyCollection<string>> ChannelBatches { get; } = [];
+
+    public Task<IReadOnlyList<string>> GetFeaturedChannelIdsAsync(string channelId, CancellationToken cancellationToken)
+    {
+        Calls++;
+        return Task.FromResult<IReadOnlyList<string>>(Featured.TryGetValue(channelId, out var ids) ? ids : []);
+    }
+
     public Task<SearchResult> SearchVideosAsync(SearchRequest request, CancellationToken cancellationToken)
     {
         Calls++;
+        SearchRequests.Add(request);
+        if (SearchFailure is not null)
+        {
+            throw SearchFailure;
+        }
+
         var hits = SearchResults.Select(id => Videos[id]).Select(v => new SearchHit(v.Id, v.ChannelId, v.ChannelTitle, v.Title, v.Description, v.PublishedAtUtc, null)).ToList();
         return Task.FromResult(new SearchResult(request, hits, 1_000_000, false, DateTimeOffset.UtcNow));
     }
@@ -41,6 +65,7 @@ internal sealed class FakeYouTube : IYouTubeDataClient
     public Task<IReadOnlyList<ChannelData>> GetChannelsAsync(IReadOnlyCollection<string> channelIds, CancellationToken cancellationToken)
     {
         Calls++;
+        ChannelBatches.Add(channelIds);
         return Task.FromResult<IReadOnlyList<ChannelData>>(channelIds.Where(Channels.ContainsKey).Select(id => Channels[id]).ToList());
     }
 

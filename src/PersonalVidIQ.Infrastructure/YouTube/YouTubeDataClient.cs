@@ -213,6 +213,26 @@ public sealed class YouTubeDataClient(
         return videos;
     }
 
+    public async Task<IReadOnlyList<string>> GetFeaturedChannelIdsAsync(string channelId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(channelId))
+        {
+            throw new YouTubeApiException(YouTubeErrorKind.InvalidInput, "Channel id is empty.");
+        }
+
+        var response = await GetAsync(
+            "channelSections.list",
+            new Dictionary<string, string?> { ["part"] = "contentDetails", ["channelId"] = channelId.Trim() },
+            YouTubeJsonContext.Default.ListResponseChannelSectionItem,
+            cancellationToken);
+
+        return (response.Items ?? [])
+            .SelectMany(s => s.ContentDetails?.Channels ?? [])
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+    }
+
     public async Task<CommentPage> GetCommentThreadsAsync(string videoId, CommentOrder order, string? pageToken, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(videoId))

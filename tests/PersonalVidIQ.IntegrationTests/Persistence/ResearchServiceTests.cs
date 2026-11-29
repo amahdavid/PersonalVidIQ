@@ -86,6 +86,18 @@ public sealed class ResearchServiceTests(DatabaseFixture db) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task All_stored_videos_come_back_with_titles_and_no_snapshots()
+    {
+        await Tracking.TrackChannelAsync("@chefa", Ct);
+
+        var tracked = await new ResearchDataStore(db.Factory).GetAllVideosAsync(Ct);
+
+        Assert.Equal(8, tracked.Count(v => v.ChannelId == Id("A")));
+        Assert.All(tracked, v => Assert.Empty(v.Snapshots));
+        Assert.Contains(tracked, v => v.Title == "Air fryer salmon");
+    }
+
+    [Fact]
     public async Task Keyword_ideas_rank_keywords_by_channel_relative_performance()
     {
         await TrackAll();
