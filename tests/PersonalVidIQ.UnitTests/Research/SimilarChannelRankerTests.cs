@@ -55,6 +55,17 @@ public sealed class SimilarChannelRankerTests
     }
 
     [Fact]
+    public void Top_keywords_ignore_terms_used_by_fewer_than_the_minimum_number_of_videos()
+    {
+        var extractor = new TermExtractor();
+        var titles = new[] { "Air fryer chicken", "Air fryer salmon", "Bread baking" };
+
+        var top = SimilarChannelRanker.TopKeywords(titles.Select(t => extractor.Extract(t)), 10, minVideos: 2);
+
+        Assert.Equal(["air fryer"], top);
+    }
+
+    [Fact]
     public void Top_keywords_rank_by_video_count_and_drop_words_that_only_appear_inside_a_phrase()
     {
         var extractor = new TermExtractor();

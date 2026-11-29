@@ -39,7 +39,7 @@ public static class SimilarChannelRanker
     /// used first, then phrases before single words, then alphabetical. A single word used by exactly the videos of a
     /// phrase containing it ("air" inside "air fryer") is dropped so the phrase isn't repeated as its words.
     /// </summary>
-    public static IReadOnlyList<string> TopKeywords(IEnumerable<IReadOnlySet<string>> termsPerVideo, int count)
+    public static IReadOnlyList<string> TopKeywords(IEnumerable<IReadOnlySet<string>> termsPerVideo, int count, int minVideos = 1)
     {
         var uses = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var terms in termsPerVideo)
@@ -50,6 +50,7 @@ public static class SimilarChannelRanker
             }
         }
 
+        uses = uses.Where(kv => kv.Value >= minVideos).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
         var redundant = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (phrase, phraseUses) in uses.Where(kv => kv.Key.Contains(' ', StringComparison.Ordinal)))
         {

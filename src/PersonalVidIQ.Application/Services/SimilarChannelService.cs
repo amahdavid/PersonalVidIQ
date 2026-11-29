@@ -9,7 +9,7 @@ using PersonalVidIQ.Application.YouTube;
 namespace PersonalVidIQ.Application.Services;
 
 /// <summary>
-/// Finds channels related to a channel and shows the evidence for each. Quota: the channel (1), its latest 50 uploads (2),
+/// Finds channels related to a channel and shows the evidence for each. Quota (about 5): the channel (1), its latest 50 uploads (2),
 /// its featured channels (1) and one channels.list for the final results (1), plus 100 per optional keyword search.
 /// Caches, stored videos and the featured list cost nothing beyond that.
 /// </summary>
@@ -23,6 +23,7 @@ public sealed class SimilarChannelService(
     public const int UploadsRead = 50;
     public const int TopKeywordCount = 10;
     public const int MinSharedKeywords = 3;
+    public const int MinVideosPerKeyword = 2;
     public const int MaxResultsLimit = 25;
     public const int MaxSearchKeywords = 2;
 
@@ -43,7 +44,7 @@ public sealed class SimilarChannelService(
         var target = await loader.GetChannelAsync(query.Channel, cancellationToken);
         var uploads = await loader.GetRecentUploadsAsync(target, UploadsRead, cancellationToken);
         var extractor = new TermExtractor(researchOptions.Value.ExtraStopWords);
-        var keywords = SimilarChannelRanker.TopKeywords(uploads.Select(v => extractor.Extract(v.Title, v.Tags)), TopKeywordCount);
+        var keywords = SimilarChannelRanker.TopKeywords(uploads.Select(v => extractor.Extract(v.Title, v.Tags)), TopKeywordCount, MinVideosPerKeyword);
         var hits = new List<(string ChannelId, SimilarSignal Signal)>();
 
         if (uploads.Count == 0)
@@ -62,10 +63,17 @@ public sealed class SimilarChannelService(
         }
         else if (uploads.Count > 0)
         {
-            notes.Add($"The channel's recent uploads gave only {keywords.Count} keywords, fewer than the {MinSharedKeywords} needed to compare against stored videos.");
+            notes.Add($"Only {keywords.Count} keyword(s) were used by at least {MinVideosPerKeyword} of the channel's {uploads.Count} recent uploads, fewer than the {MinSharedKeywords} needed, so the shared-keywords signal was skipped.");
         }
 
-        if (query.SearchKeywords > 0)
+        if (query.SearchKeywords > 0 && keywords.Count == 0)
+        {
+            if (uploads.Count > 0)
+            {
+                notes.Add($"No keyword was used by at least {MinVideosPerKeyword} of the channel's recent uploads, so no keyword search was run.");
+            }
+        }
+        else if (query.SearchKeywords > 0)
         {
             hits.AddRange(await SearchHitsAsync(keywords.Take(query.SearchKeywords).ToList(), query.SearchKeywords, notes, cancellationToken));
         }

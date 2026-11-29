@@ -254,6 +254,56 @@ public sealed class SimilarChannelServiceTests
         Assert.Contains(report.Notes, n => n.Contains("keyword", StringComparison.OrdinalIgnoreCase));
     }
 
+    private void AddTargetWithOneOffTerms()
+    {
+        AddChannel(Target, "Target");
+        _youtube.Playlists["UU" + Target] = [];
+        string[][] tags = [["alpha one"], ["beta two"], ["gamma three"]];
+        for (var i = 0; i < tags.Length; i++)
+        {
+            var id = $"tv{i}";
+            _youtube.Videos[id] = new VideoData(id, Target, "Target", $"Episode {i}", "", Now.AddDays(-i), TimeSpan.FromMinutes(5), null, tags[i], null, null, 100, 1, 1, Now);
+            _youtube.Playlists["UU" + Target].Add(id);
+        }
+    }
+
+    [Fact]
+    public async Task Terms_used_by_only_one_upload_are_not_keywords_and_skip_shared_keywords_and_search_with_notes()
+    {
+        AddTargetWithOneOffTerms();
+        _store.Videos.Add(Stored("k1", Id('k'), ["alpha one", "beta two", "gamma three"]));
+
+        var report = await Create().FindAsync(Query(search: 1), Ct);
+
+        Assert.Empty(report.TargetKeywords);
+        Assert.Empty(_youtube.SearchRequests);
+        Assert.Empty(report.Channels);
+        Assert.Contains(report.Notes, n => n.Contains("shared-keywords signal was skipped", StringComparison.Ordinal));
+        Assert.Contains(report.Notes, n => n.Contains("no keyword search was run", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Fewer_than_three_repeated_terms_skip_shared_keywords_but_still_search_the_top_term()
+    {
+        AddChannel(Target, "Target");
+        _youtube.Playlists["UU" + Target] = [];
+        for (var i = 0; i < 3; i++)
+        {
+            var id = $"tv{i}";
+            _youtube.Videos[id] = new VideoData(id, Target, "Target", $"Episode {i}", "", Now, TimeSpan.FromMinutes(5), null, ["air fryer", $"unique {i}"], null, null, 100, 1, 1, Now);
+            _youtube.Playlists["UU" + Target].Add(id);
+        }
+
+        _store.Videos.Add(Stored("k1", Id('k'), ["air fryer", "unique 0", "unique 1"]));
+
+        var report = await Create().FindAsync(Query(search: 1), Ct);
+
+        Assert.Equal(["air fryer"], report.TargetKeywords);
+        Assert.Equal("air fryer", Assert.Single(_youtube.SearchRequests).Query);
+        Assert.DoesNotContain(report.Channels, c => c.ChannelId == Id('k'));
+        Assert.Contains(report.Notes, n => n.Contains("shared-keywords signal was skipped", StringComparison.Ordinal));
+    }
+
     private static SearchHit Hit(string channelId) => new("v" + Guid.NewGuid().ToString("N")[..8], channelId, "c", "t", "", null, null);
 
     private static SearchResult Result(params SearchHit[] hits) =>
