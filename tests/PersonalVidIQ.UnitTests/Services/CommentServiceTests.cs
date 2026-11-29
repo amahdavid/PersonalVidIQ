@@ -40,13 +40,27 @@ public sealed class CommentServiceTests
     [Fact]
     public async Task Stops_paging_at_maxPerVideo()
     {
+        _youtube.CommentPageSize = 60;
         AddThreads(A, 250);
 
-        var report = await Create().GetCommentsAsync(Query([A], max: 150), Ct);
+        var report = await Create().GetCommentsAsync(Query([A], max: 100), Ct);
 
         Assert.Equal(2, _youtube.CommentCalls.Count);
-        Assert.Equal(150, report.Videos[0].ThreadsFetched);
+        Assert.Equal(100, report.Videos[0].ThreadsFetched);
         Assert.Empty(report.CutShort);
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(500, 100)]
+    public async Task MaxPerVideo_is_clamped_to_1_to_100_with_a_note(int requested, int used)
+    {
+        AddThreads(A, 250);
+
+        var report = await Create().GetCommentsAsync(Query([A], max: requested), Ct);
+
+        Assert.Equal(used, report.Videos[0].ThreadsFetched);
+        Assert.Contains(report.Notes, n => n.Contains("allowed range 1-100", StringComparison.Ordinal));
     }
 
     [Fact]

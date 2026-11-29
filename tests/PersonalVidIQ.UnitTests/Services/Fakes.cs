@@ -20,6 +20,9 @@ internal sealed class FakeYouTube : IYouTubeDataClient
     /// <summary>Videos for which commentThreads.list answers commentsDisabled.</summary>
     public HashSet<string> CommentsDisabled { get; } = [];
 
+    /// <summary>Threads per comment page (YouTube allows up to 100; smaller pages let tests prove paging).</summary>
+    public int CommentPageSize { get; set; } = 100;
+
     public List<(string VideoId, CommentOrder Order, string? PageToken)> CommentCalls { get; } = [];
 
     /// <summary>Playlists for which YouTube answers playlistNotFound (a channel that has never uploaded).</summary>
@@ -67,8 +70,8 @@ internal sealed class FakeYouTube : IYouTubeDataClient
 
         var all = Comments.TryGetValue(videoId, out var list) ? list : [];
         var page = pageToken is null ? 1 : int.Parse(pageToken["page".Length..], System.Globalization.CultureInfo.InvariantCulture);
-        var threads = all.Skip((page - 1) * 100).Take(100).ToList();
-        return Task.FromResult(new CommentPage(threads, page * 100 < all.Count ? $"page{page + 1}" : null));
+        var threads = all.Skip((page - 1) * CommentPageSize).Take(CommentPageSize).ToList();
+        return Task.FromResult(new CommentPage(threads, page * CommentPageSize < all.Count ? $"page{page + 1}" : null));
     }
 
     public Task<IReadOnlyList<PlaylistVideo>> GetPlaylistVideosAsync(string playlistId, int maxResults, CancellationToken cancellationToken)

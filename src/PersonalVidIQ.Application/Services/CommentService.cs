@@ -17,6 +17,7 @@ namespace PersonalVidIQ.Application.Services;
 public sealed class CommentService(IYouTubeDataClient youtube, IOptions<CommentOptions> options) : ICommentService
 {
     private const int MaxVideos = 10;
+    private const int MaxThreadsPerVideo = 100;
     private const int TopCount = 10;
     private const string TruncationMarker = "… [truncated]";
 
@@ -30,10 +31,10 @@ public sealed class CommentService(IYouTubeDataClient youtube, IOptions<CommentO
 
         var ids = query.Videos.Select(YouTubeInput.ParseVideoId).Distinct(StringComparer.Ordinal).ToList();
         var notes = new List<string>();
-        var maxPerVideo = Math.Clamp(query.MaxPerVideo, 1, settings.MaxTotalComments);
+        var maxPerVideo = Math.Clamp(query.MaxPerVideo, 1, MaxThreadsPerVideo);
         if (maxPerVideo != query.MaxPerVideo)
         {
-            notes.Add($"maxPerVideo was {query.MaxPerVideo}; using {maxPerVideo} (allowed range 1-{settings.MaxTotalComments}).");
+            notes.Add($"maxPerVideo was {query.MaxPerVideo}; using {maxPerVideo} (allowed range 1-{MaxThreadsPerVideo}).");
         }
 
         var batch = await youtube.GetVideosAsync(ids, cancellationToken);

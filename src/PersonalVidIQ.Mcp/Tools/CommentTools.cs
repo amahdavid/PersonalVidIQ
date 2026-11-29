@@ -14,7 +14,7 @@ public sealed class CommentTools(ICommentService comments)
                  "Replies optional (up to 5 per comment). Not stored. 1 quota unit per 100 comments per video, plus 1 for the video lookup.")]
     public Task<CommentReport> GetVideoComments(
         [Description("Video ids or URLs, 1 to 10.")] string[] videos,
-        [Description("Most top-level comments to read per video. Default 40; more than 100 reads extra pages (1 unit each), and the 300 total still applies.")] int maxPerVideo = 40,
+        [Description("Most top-level comments to read per video, 1 to 100. Default 40. Values outside the range are clamped.")] int maxPerVideo = 40,
         [Description("relevance (YouTube's ranking, default) or time (newest first).")] string order = "relevance",
         [Description("Include replies (up to 5 per comment). They count towards the 300 total. Default false.")] bool includeReplies = false,
         CancellationToken cancellationToken = default) =>
