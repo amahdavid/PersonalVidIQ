@@ -1,0 +1,16 @@
+{
+  "id": "dQw4w9WgXcQ",
+  "title": "A song for testing",
+  "duration": 120,
+  "language": null,
+  "is_live": false,
+  "live_status": "not_live",
+  "availability": "public",
+  "subtitles": {},
+  "automatic_captions": {
+    "en-orig": [ { "ext": "json3", "url": "https://example.invalid/timedtext?lang=en&fmt=json3", "name": "English (Original)" } ],
+    "en": [ { "ext": "json3", "url": "https://example.invalid/timedtext?lang=en&fmt=json3", "name": "English" } ],
+    "fr": [ { "ext": "json3", "url": "https://example.invalid/timedtext?lang=en&tlang=fr&fmt=json3", "name": "French" } ],
+    "de": [ { "ext": "json3", "url": "https://example.invalid/timedtext?lang=en&tlang=de&fmt=json3", "name": "German" } ]
+  }
+}

@@ -19,6 +19,8 @@ public sealed class PersonalVidIQDbContext(DbContextOptions<PersonalVidIQDbConte
 
     public DbSet<CollectionRun> CollectionRuns => Set<CollectionRun>();
 
+    public DbSet<Transcript> Transcripts => Set<Transcript>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Channel>(e =>
@@ -73,6 +75,17 @@ public sealed class PersonalVidIQDbContext(DbContextOptions<PersonalVidIQDbConte
             e.Property(s => s.Key).HasMaxLength(512);
             e.Property(s => s.ResultJson).HasColumnType("jsonb");
             e.HasIndex(s => s.ExpiresAtUtc);
+        });
+
+        modelBuilder.Entity<Transcript>(e =>
+        {
+            e.HasKey(t => new { t.VideoId, t.Language });
+            e.Property(t => t.VideoId).HasMaxLength(32);
+            e.Property(t => t.Language).HasMaxLength(32);
+            e.Property(t => t.Kind).HasMaxLength(16);
+            e.Property(t => t.Title).HasMaxLength(500);
+            e.Property(t => t.SegmentsJson).HasColumnType("jsonb");
+            e.HasIndex(t => t.FetchedAtUtc);
         });
 
         modelBuilder.Entity<CollectionRun>(e =>

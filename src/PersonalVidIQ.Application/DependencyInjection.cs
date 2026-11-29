@@ -18,6 +18,7 @@ public static class DependencyInjection
         services.AddTransient<ResearchDataLoader>();
         services.AddTransient<IKeywordResearchService, KeywordResearchService>();
         services.AddTransient<ITrendResearchService, TrendResearchService>();
+        services.AddTransient<ITranscriptService, TranscriptService>();
         return services;
     }
 }

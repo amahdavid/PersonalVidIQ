@@ -145,6 +145,62 @@ public sealed class YtDlpMediaRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task Null_language_marks_only_orig_auto_track_as_original()
+    {
+        _process.Respond = _ => new ProcessResult(0, Fixture("info-null-language-orig.json"), string.Empty, false);
+
+        var info = await Create().GetInfoAsync("dQw4w9WgXcQ", TestContext.Current.CancellationToken);
+
+        Assert.Null(info.OriginalLanguage);
+        Assert.Equal(4, info.Tracks.Count);
+        Assert.Equal(["en-orig"], info.Tracks.Where(t => t.IsOriginalLanguage).Select(t => t.Language).ToArray());
+    }
+
+    [Fact]
+    public async Task Orig_key_counts_as_original_even_when_language_is_set()
+    {
+        _process.Respond = _ => new ProcessResult(
+            0,
+            """{"id":"dQw4w9WgXcQ","title":"t","duration":5,"language":"es","automatic_captions":{"fr-orig":[{"ext":"json3"}],"es":[{"ext":"json3"}]}}""",
+            string.Empty,
+            false);
+
+        var info = await Create().GetInfoAsync("dQw4w9WgXcQ", TestContext.Current.CancellationToken);
+
+        Assert.True(info.Tracks.Single(t => t.Language == "fr-orig").IsOriginalLanguage);
+        Assert.True(info.Tracks.Single(t => t.Language == "es").IsOriginalLanguage);
+    }
+
+    [Fact]
+    public async Task Downloads_caption_with_exact_key_and_reads_the_file()
+    {
+        _process.Respond = info =>
+        {
+            var template = info.ArgumentList[info.ArgumentList.IndexOf("-o") + 1];
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(template)!, "dQw4w9WgXcQ.en-orig.json3"), "{\"events\":[]}");
+            return new ProcessResult(0, string.Empty, string.Empty, false);
+        };
+
+        var json = await Create().DownloadCaptionJson3Async(
+            "dQw4w9WgXcQ", new CaptionTrackInfo("en-orig", true, true), TestContext.Current.CancellationToken);
+
+        Assert.Equal("{\"events\":[]}", json);
+        var call = Assert.Single(_process.Calls);
+        Assert.Contains("--write-auto-subs", call.ArgumentList);
+        Assert.Equal("en-orig", call.ArgumentList[call.ArgumentList.IndexOf("--sub-langs") + 1]);
+        Assert.Contains("json3", call.ArgumentList);
+    }
+
+    [Fact]
+    public async Task Missing_caption_file_reports_no_captions()
+    {
+        var ex = await Assert.ThrowsAsync<YouTubeApiException>(() => Create().DownloadCaptionJson3Async(
+            "dQw4w9WgXcQ", new CaptionTrackInfo("en", false, true), TestContext.Current.CancellationToken));
+
+        Assert.Equal(YouTubeErrorKind.NoCaptions, ex.Kind);
+    }
+
+    [Fact]
     public void Preferred_languages_from_config_replace_the_default()
     {
         // Layered like the host: appsettings.json says ["en"], a later source overrides index 0.

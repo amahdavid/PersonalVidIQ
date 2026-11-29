@@ -14,3 +14,9 @@ public sealed record VideoMediaInfo(
 public sealed record FrameImage(double TimestampSeconds, byte[] Jpeg);
 
 public sealed record MediaToolStatus(bool YtDlpFound, string? YtDlpVersion, bool FfmpegFound, string? FfmpegVersion);
+
+public static class MediaSources
+{
+    /// <summary>The Source string carried by transcript and frame output.</summary>
+    public const string YtDlp = "yt-dlp (reads YouTube's player data; not the YouTube Data API)";
+}

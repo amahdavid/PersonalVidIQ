@@ -1,0 +1,13 @@
+{
+  "wireMagic": "pb3",
+  "events": [
+    { "tStartMs": 0, "dDurationMs": 4000, "wWinId": 1, "segs": [ { "utf8": "so today" } ] },
+    { "tStartMs": 2000, "dDurationMs": 3000, "wWinId": 1, "aAppend": 1, "segs": [ { "utf8": "\n" } ] },
+    { "tStartMs": 2000, "dDurationMs": 4000, "wWinId": 1, "segs": [ { "utf8": "so today" } ] },
+    { "tStartMs": 4000, "dDurationMs": 4000, "wWinId": 1, "segs": [ { "utf8": "so today" }, { "utf8": " we talk" } ] },
+    { "tStartMs": 6000, "dDurationMs": 3000, "wWinId": 1, "aAppend": 1, "segs": [ { "utf8": "\n" } ] },
+    { "tStartMs": 6000, "dDurationMs": 4000, "wWinId": 1, "segs": [ { "utf8": "so today we talk" } ] },
+    { "tStartMs": 8000, "dDurationMs": 4000, "wWinId": 1, "segs": [ { "utf8": "so today we talk about football" } ] },
+    { "tStartMs": 10000, "dDurationMs": 3000, "wWinId": 1, "segs": [ { "utf8": "\n" } ], "aAppend": 1 }
+  ]
+}

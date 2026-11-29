@@ -1,0 +1,10 @@
+{
+  "wireMagic": "pb3",
+  "events": [
+    { "tStartMs": 0, "dDurationMs": 2500, "segs": [ { "utf8": "hello everyone" } ] },
+    { "tStartMs": 2500, "dDurationMs": 3000, "segs": [ { "utf8": "welcome to the\nchannel" } ] },
+    { "tStartMs": 5500, "dDurationMs": 2000, "segs": [ { "utf8": "today we " }, { "utf8": "look at tactics" } ] },
+    { "tStartMs": 7500, "dDurationMs": 500, "segs": [ { "utf8": "\n" } ] },
+    { "tStartMs": 8000, "dDurationMs": 1000 }
+  ]
+}

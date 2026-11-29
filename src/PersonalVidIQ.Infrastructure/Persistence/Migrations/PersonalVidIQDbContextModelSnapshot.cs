@@ -286,6 +286,61 @@ namespace PersonalVidIQ.Infrastructure.Persistence.Migrations
                     b.ToTable("search_cache", (string)null);
                 });
 
+            modelBuilder.Entity("PersonalVidIQ.Domain.Entities.Transcript", b =>
+                {
+                    b.Property<string>("VideoId")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("video_id");
+
+                    b.Property<string>("Language")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("language");
+
+                    b.Property<double>("DurationSeconds")
+                        .HasColumnType("double precision")
+                        .HasColumnName("duration_seconds");
+
+                    b.Property<DateTimeOffset>("FetchedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fetched_at_utc");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.PrimitiveCollection<string[]>("OtherLanguages")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("other_languages");
+
+                    b.Property<string>("SegmentsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("segments_json");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("title");
+
+                    b.HasKey("VideoId", "Language")
+                        .HasName("pk_transcripts");
+
+                    b.HasIndex("FetchedAtUtc")
+                        .HasDatabaseName("ix_transcripts_fetched_at_utc");
+
+                    b.ToTable("transcripts", (string)null);
+                });
+
             modelBuilder.Entity("PersonalVidIQ.Domain.Entities.Video", b =>
                 {
                     b.Property<long>("Id")

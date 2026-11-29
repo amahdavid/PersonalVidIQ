@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using PersonalVidIQ.Application.DTOs.YouTube;
 using PersonalVidIQ.Application.Options;
+using PersonalVidIQ.Domain.Entities;
 using PersonalVidIQ.Domain.Enums;
 using PersonalVidIQ.Infrastructure.Persistence;
 
@@ -18,6 +19,8 @@ public sealed class RetentionTests(DatabaseFixture db) : IAsyncLifetime
     public async ValueTask InitializeAsync() => await db.ResetAsync();
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    private static IOptions<MediaOptions> MediaOptionsFor() => Options.Create(new MediaOptions { PreferredCaptionLanguages = ["en"] });
 
     [Fact]
     public async Task Purge_enforces_30_day_rules()
@@ -52,7 +55,7 @@ public sealed class RetentionTests(DatabaseFixture db) : IAsyncLifetime
         await videos.UpsertAsync([TestData.Video("trackedvid1", at: later)], null, Ct);
         await snapshots.AddVideoSnapshotsAsync([TestData.Video("trackedvid1", at: later)], Ct);
 
-        var result = await new RetentionService(db.Factory, options, _time, NullLogger<RetentionService>.Instance).PurgeAsync(Ct);
+        var result = await new RetentionService(db.Factory, options, MediaOptionsFor(), _time, NullLogger<RetentionService>.Instance).PurgeAsync(Ct);
 
         Assert.Equal(1, result.VideoSnapshotsDeleted);
         Assert.Equal(1, result.ChannelSnapshotsDeleted);
@@ -67,7 +70,7 @@ public sealed class RetentionTests(DatabaseFixture db) : IAsyncLifetime
         Assert.Equal(later, (await ctx.VideoSnapshots.SingleAsync(Ct)).CapturedAtUtc);
 
         // Running again deletes nothing.
-        Assert.Equal(0, (await new RetentionService(db.Factory, options, _time, NullLogger<RetentionService>.Instance).PurgeAsync(Ct)).Total);
+        Assert.Equal(0, (await new RetentionService(db.Factory, options, MediaOptionsFor(), _time, NullLogger<RetentionService>.Instance).PurgeAsync(Ct)).Total);
     }
 
     [Fact]
@@ -79,8 +82,49 @@ public sealed class RetentionTests(DatabaseFixture db) : IAsyncLifetime
         await snapshots.AddVideoSnapshotsAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now.AddDays(-8))], Ct);
         await snapshots.AddVideoSnapshotsAsync([TestData.Video("aaaaaaaaaaa", at: TestData.Now.AddDays(-6))], Ct);
 
-        var result = await new RetentionService(db.Factory, options, _time, NullLogger<RetentionService>.Instance).PurgeAsync(Ct);
+        var result = await new RetentionService(db.Factory, options, MediaOptionsFor(), _time, NullLogger<RetentionService>.Instance).PurgeAsync(Ct);
 
         Assert.Equal(1, result.VideoSnapshotsDeleted);
     }
+
+    [Fact]
+    public async Task Transcripts_older_than_the_cache_window_are_purged()
+    {
+        await using (var ctx = await db.Factory.CreateDbContextAsync(Ct))
+        {
+            ctx.Transcripts.Add(NewTranscript("oldvideo001", TestData.Now.AddDays(-8)));
+            ctx.Transcripts.Add(NewTranscript("newvideo001", TestData.Now.AddDays(-1)));
+            await ctx.SaveChangesAsync(Ct);
+        }
+
+        var result = await new RetentionService(db.Factory, Options.Create(new DataCollectionOptions()), MediaOptionsFor(), _time, NullLogger<RetentionService>.Instance).PurgeAsync(Ct);
+
+        Assert.Equal(1, result.TranscriptsDeleted);
+        Assert.Equal(1, result.Total);
+        await using var check = await db.Factory.CreateDbContextAsync(Ct);
+        Assert.Equal(["newvideo001"], await check.Transcripts.Select(t => t.VideoId).ToListAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Transcripts_are_never_kept_past_the_snapshot_retention_days()
+    {
+        await using (var ctx = await db.Factory.CreateDbContextAsync(Ct))
+        {
+            ctx.Transcripts.Add(NewTranscript("oldvideo001", TestData.Now.AddDays(-4)));
+            await ctx.SaveChangesAsync(Ct);
+        }
+
+        var result = await new RetentionService(db.Factory, Options.Create(new DataCollectionOptions { SnapshotRetentionDays = 3 }), MediaOptionsFor(), _time, NullLogger<RetentionService>.Instance).PurgeAsync(Ct);
+
+        Assert.Equal(1, result.TranscriptsDeleted);
+    }
+
+    private static Transcript NewTranscript(string videoId, DateTimeOffset fetched) => new()
+    {
+        VideoId = videoId,
+        Language = "en",
+        Kind = "manual",
+        SegmentsJson = "[]",
+        FetchedAtUtc = fetched,
+    };
 }

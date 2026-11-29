@@ -41,7 +41,7 @@ public sealed class CollectionServiceTests(DatabaseFixture db) : IAsyncLifetime
         new ChannelStore(db.Factory, _time),
         new VideoStore(db.Factory, _time),
         Snapshots,
-        new RetentionService(db.Factory, Options, _time, NullLogger<RetentionService>.Instance),
+        new RetentionService(db.Factory, Options, Microsoft.Extensions.Options.Options.Create(new PersonalVidIQ.Application.Options.MediaOptions { PreferredCaptionLanguages = ["en"] }), _time, NullLogger<RetentionService>.Instance),
         Ledger,
         Options,
         _time,

@@ -51,6 +51,7 @@ public static class DependencyInjection
         services.AddSingleton<IRetentionService, RetentionService>();
         services.AddSingleton<IQuotaLedger, PostgresQuotaLedger>();
         services.AddSingleton<ISearchCache, PostgresSearchCache>();
+        services.AddSingleton<ITranscriptStore, TranscriptStore>();
         services.AddSingleton<ICollectionStateStore, CollectionStateStore>();
         services.AddSingleton<ICollectionRunLog, CollectionRunLog>();
         services.AddSingleton<IResearchDataStore, ResearchDataStore>();

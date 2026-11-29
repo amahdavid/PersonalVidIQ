@@ -215,9 +215,12 @@ public sealed class YtDlpMediaRunner(IOptions<MediaOptions> options, IProcessRun
                 continue;
             }
 
-            var original = language is not null
-                && (entry.Name.Equals(language, StringComparison.OrdinalIgnoreCase)
-                    || entry.Name.StartsWith(language + "-", StringComparison.OrdinalIgnoreCase));
+            // yt-dlp marks a video's own auto track as "xx-orig". When the info has no language, that marker is the only signal,
+            // so nothing else counts as original (a translated track must never be mistaken for the video's own language).
+            var original = entry.Name.EndsWith("-orig", StringComparison.OrdinalIgnoreCase)
+                || (language is not null
+                    && (entry.Name.Equals(language, StringComparison.OrdinalIgnoreCase)
+                        || entry.Name.StartsWith(language + "-", StringComparison.OrdinalIgnoreCase)));
             tracks.Add(new CaptionTrackInfo(entry.Name, isAutomatic, original));
         }
     }

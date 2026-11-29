@@ -9,11 +9,12 @@ namespace PersonalVidIQ.Infrastructure.Persistence;
 /// <summary>
 /// Deletes stored YouTube data that is past its allowed age:
 /// snapshots older than the retention window, untracked videos/channels not refreshed within
-/// StaleMetadataDays, expired search cache rows, and old quota bookkeeping.
+/// StaleMetadataDays, expired search cache rows, and old quota bookkeeping and cached transcripts.
 /// </summary>
 public sealed class RetentionService(
     IDbContextFactory<PersonalVidIQDbContext> contextFactory,
     IOptions<DataCollectionOptions> options,
+    IOptions<MediaOptions> mediaOptions,
     TimeProvider timeProvider,
     ILogger<RetentionService> logger) : IRetentionService
 {
@@ -24,6 +25,7 @@ public sealed class RetentionService(
         var snapshotCutoff = now.AddDays(-o.SnapshotRetentionDays);
         var staleCutoff = now.AddDays(-o.StaleMetadataDays);
         var quotaCutoff = now.AddDays(-o.QuotaHistoryDays);
+        var transcriptCutoff = now.AddDays(-Math.Min(mediaOptions.Value.TranscriptCacheDays, o.SnapshotRetentionDays));
 
         await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
 
@@ -36,13 +38,14 @@ public sealed class RetentionService(
         var searchCache = await db.SearchCache.Where(s => s.ExpiresAtUtc <= now).ExecuteDeleteAsync(cancellationToken);
         var quota = await db.QuotaUsage.Where(q => q.QuotaDayStartUtc < quotaCutoff).ExecuteDeleteAsync(cancellationToken);
         await db.CollectionRuns.Where(r => r.StartedAtUtc < quotaCutoff).ExecuteDeleteAsync(cancellationToken);
+        var transcripts = await db.Transcripts.Where(t => t.FetchedAtUtc < transcriptCutoff).ExecuteDeleteAsync(cancellationToken);
 
-        var result = new RetentionResult(videoSnapshots, channelSnapshots, videos, channels, searchCache, quota, now);
+        var result = new RetentionResult(videoSnapshots, channelSnapshots, videos, channels, searchCache, quota, transcripts, now);
         if (result.Total > 0)
         {
             logger.LogInformation(
-                "Retention purge: {VideoSnapshots} video snapshots, {ChannelSnapshots} channel snapshots, {Videos} stale videos, {Channels} stale channels, {Search} search cache rows, {Quota} quota rows",
-                videoSnapshots, channelSnapshots, videos, channels, searchCache, quota);
+                "Retention purge: {VideoSnapshots} video snapshots, {ChannelSnapshots} channel snapshots, {Videos} stale videos, {Channels} stale channels, {Search} search cache rows, {Quota} quota rows, {Transcripts} transcripts",
+                videoSnapshots, channelSnapshots, videos, channels, searchCache, quota, transcripts);
         }
 
         return result;
