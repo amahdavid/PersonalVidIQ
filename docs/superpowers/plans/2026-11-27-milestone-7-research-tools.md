@@ -343,7 +343,7 @@
 
 - [ ] **Step 3: Update docs**
   - `DECISIONS.md`:
-    - decision #12: "Transcripts and video frames use yt-dlp (user, 2026-11-27): 'vidiq does it with no issue so all good, add them in'. Everything else stays on the official API."
+    - decision #12: "Transcripts and video frames use yt-dlp (2026-11-27). Everything else stays on the official API."
     - a "Milestone 7 notes" section summarising the spec's calls: track selection, size limits, 7-day transcript cache, thumbnail hashing, RPM defaults, view-weighted blend, no author names, temp cleanup.
   - `CLAUDE.md`:
     - reword the "No scraping" rule to name the yt-dlp exception for transcripts and frames only;
