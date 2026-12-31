@@ -1,13 +1,13 @@
 # PersonalVidIQ
 
-A private, local-only YouTube research tool for **any channel in any niche**, whether Shorts, long-form or both. Its job is to give the user **reliable, clearly sourced data so they can make informed decisions about their channel**. Claude (Desktop/Code) is the only client, through a **local stdio MCP server**. Nothing runs online: no HTTP endpoint, tunnel or ChatGPT. The one sign-in is a local Google sign-in for the user's own channels (`personalvidiq auth`), with nothing exposed online.
+A private, local-only YouTube research tool for **any channel in any niche**, whether Shorts, long-form or both. Its job is to give the user **reliable, clearly sourced data so they can make informed decisions about their channel**. It is a **local stdio MCP server**, built and tested with Claude (Desktop/Code) and usable from any client that can start a local stdio server. Nothing runs online: no HTTP endpoint or tunnel. The one sign-in is a local Google sign-in for the user's own channels (`personalvidiq auth`), with nothing exposed online.
 
 Reliability comes before cleverness. Every number says where it came from, how it was worked out, and how far to trust it. When the data can't support an answer, the tool says "unavailable" and why. Never hard-code anything niche-specific (topics, keywords, channel lists, thresholds tuned to one genre); keep it configurable. Test fixtures happen to use football sample data, and that's all it is.
 
 ## Sources of truth
 
 1. **[DECISIONS.md](DECISIONS.md)**: every settled decision. Read it before changing scope or behaviour.
-2. The Notion brief "Personal vidIQ Alternative — Implementation Brief" (`411bce3163cf81738d0bc965debedf67`). ChatGPT wrote it, so read every "ChatGPT" in it as "Claude". Where it disagrees with DECISIONS.md, DECISIONS.md wins. Don't edit Notion without asking.
+2. The Notion brief "Personal vidIQ Alternative — Implementation Brief" (`411bce3163cf81738d0bc965debedf67`). Where it disagrees with DECISIONS.md, DECISIONS.md wins. Don't edit Notion without asking.
 3. [README.md](README.md): setup, and how to connect Claude.
 
 When a new decision is made with the user, add it to DECISIONS.md in the same change.

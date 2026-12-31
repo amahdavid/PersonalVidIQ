@@ -1,14 +1,14 @@
 # PersonalVidIQ: decisions before Milestone 0
 
-Settled 2026-11-07. The source brief is the Notion page "Personal vidIQ Alternative — Implementation Brief" (`411bce3163cf81738d0bc965debedf67`). Where this file differs from the brief, this file wins. The Notion page has not been edited yet.
+Settled 2026-11-07. The project started from a private implementation brief ("the brief" below). Where this file differs from the brief, this file wins.
 
 **Purpose (2026-11-08):** a general-purpose tool for any YouTube channel and niche, not just one channel. The goal is reliable, clearly sourced data for making decisions about a channel. Nothing is tuned to one genre.
 
-## Decided with the user
+## Main decisions
 
 | # | Topic | Decision | Changes to the brief |
 |---|---|---|---|
-| 1 | MCP client | **Claude only, local only** (Claude Desktop / Claude Code), using a **local stdio** MCP server. No tunnel, no remote HTTPS, no OAuth, nothing online. ChatGPT wrote the brief, so read every "ChatGPT" in it as "Claude". In the user's words: "im building it for claude ... it's for claude on th local and not online". | Brief said "ChatGPT through MCP"; Milestone 4's "verify from ChatGPT" now means verifying from Claude. Amended 2026-11-29 by #13: a local Google sign-in for the user's own channels is allowed; still nothing exposed online. |
+| 1 | MCP client | **Local only**, using a **local stdio** MCP server. No tunnel, no remote HTTPS, no OAuth, nothing online. Claude (Desktop and Code) is the client it was built and tested with, but nothing in the protocol layer is specific to Claude, so other clients that can start a local stdio server can use it. | The brief assumed a remote connection. Amended 2026-11-29 by #13: a local Google sign-in for the user's own channels is allowed; still nothing exposed online. |
 | 2 | Data retention | **Short-lived snapshots.** Store tracked IDs and settings indefinitely. View, like, comment and subscriber snapshots are **deleted automatically after 30 days** (configurable, max 30). Analysis windows (`periodDays`) are capped at 30. | Replaces "add retention policies only after the data volume is understood". |
 | 3 | Tool list | **Add** `track_channel`, `untrack_channel`, `track_video`, `untrack_video`, `list_tracked`, plus `refresh_tracked` (see #6). **Drop** `ResearchRun` and `get_research_report` from the MVP. | Fixes the definition-of-done gap. |
 | 4 | Tracking scope | Tracking a channel snapshots its **last 50 uploads right away** (an instant outlier baseline) and **every new upload** after that. | New. |
@@ -19,9 +19,9 @@ Settled 2026-11-07. The source brief is the Notion page "Personal vidIQ Alternat
 | 9 | Shorts vs long-form | **A video of 180 s or less counts as a Short** (configurable). Outlier cohorts never mix Shorts and long-form. | New. |
 | 10 | Keyword suggestions | **No YouTube autocomplete.** Keyword ideas (Milestone 6) come from the titles and tags of official search results and tracked channels, labelled with that source. | Removes the brief's autocomplete source. |
 | 11 | First channels | No list yet. The user adds channels with `track_channel` once it works. | Answers the brief's open question for now. |
-| 12 | Transcripts and video frames | **yt-dlp is allowed for these two features only** (user, 2026-11-27): "vidiq does it with no issue so all good, add them in". It reads YouTube's player data, not the official API. Everything else stays on the official API. | Brief and decision #10 ruled out scraping; this is the single exception. |
-| 13 | Own-channel analytics (OAuth) | **Local Google sign-in per channel** (user, 2026-11-29). The consent screen stays in **Testing** ("let's stay in testing"), so sign-ins last 7 days and `personalvidiq auth --renew` renews them. Approach A: refresh tokens in the **macOS Keychain**, a hand-written loopback + PKCE sign-in, Analytics **fetched live and never stored**. **The user's main channel is the default**, stored locally in `connected_channels`, not in tracked config. **No revenue** (no monetary scope). **No tests or fixtures for Studio export files** ("they can always change"). | Replaces the "no OAuth" part of #1 and answers the open question about connecting the user's own channel. |
-| 14 | Using it on two Macs | **Separate install per Mac; share only the tracked list** (user, 2026-11-29, option A). `personalvidiq export-tracked` writes the tracked channel IDs and manually tracked video IDs (no stats, no titles) to iCloud Drive (`PersonalVidIQ/tracked.json`); `import-tracked` tracks whatever is missing and never untracks. Each Mac builds its own 30-day history and signs in on its own. A shared cloud database (option B) and a private GitHub repo for data were rejected: git history would keep stats past the 30-day limit, and a cloud database would put data online. | New. |
+| 12 | Transcripts and video frames | **yt-dlp is allowed for these two features only** (2026-11-27). Captions and still frames of other channels' videos aren't available through the official API, and both are needed to study how a video is built. yt-dlp reads YouTube's player data, not the official API. Everything else stays on the official API. | Brief and decision #10 ruled out scraping; this is the single exception. |
+| 13 | Own-channel analytics (OAuth) | **Local Google sign-in per channel** (2026-11-29). The consent screen stays in **Testing** to avoid Google's app verification for a personal tool, so sign-ins last 7 days and `personalvidiq auth --renew` renews them. Approach A: refresh tokens in the **macOS Keychain**, a hand-written loopback + PKCE sign-in, Analytics **fetched live and never stored**. **The main channel is the default**, stored locally in `connected_channels`, not in tracked config. **No revenue** (no monetary scope). **No tests or fixtures for Studio export files**, because YouTube can change the format at any time. | Replaces the "no OAuth" part of #1 and answers the open question about connecting the user's own channel. |
+| 14 | Using it on two Macs | **Separate install per Mac; share only the tracked list** (2026-11-29, option A). `personalvidiq export-tracked` writes the tracked channel IDs and manually tracked video IDs (no stats, no titles) to iCloud Drive (`PersonalVidIQ/tracked.json`); `import-tracked` tracks whatever is missing and never untracks. Each Mac builds its own 30-day history and signs in on its own. A shared cloud database (option B) and a private GitHub repo for data were rejected: git history would keep stats past the 30-day limit, and a cloud database would put data online. | New. |
 
 ## Defaults set without asking (change any you disagree with)
 
@@ -107,7 +107,7 @@ Settled 2026-11-07. The source brief is the Notion page "Personal vidIQ Alternat
 - **"Popular" channel videos** means the most viewed among the latest 200 uploads. It's a local sort, labelled as such. YouTube's own popularity sort is search-only and costs 100 units.
 - **Errors** come back to Claude as tool errors with a plain label: Setup needed, API key problem, Quota used up, Search cap reached, Not found, Invalid input, or YouTube temporarily unavailable.
 - **Connected to Claude Code** at user scope through the published copy in `~/.local/share/personalvidiq`. Also connected to Claude Desktop chats through `claude_desktop_config.json` (same published copy; restart Desktop after re-publishing).
-- **Source on GitHub, public** (2026-11-08): https://github.com/amahdavid/PersonalVidIQ. The user chose public ("make it public, it's fine"). Secrets stay in .NET user secrets and are never committed; the history was checked for the API key before the first push.
+- **Source on GitHub, public** (2026-11-08): https://github.com/amahdavid/PersonalVidIQ. Secrets stay in .NET user secrets and are never committed; the history was checked for the API key before the first push.
 
 ## Milestone 5 notes (2026-11-08)
 
@@ -201,12 +201,11 @@ Settled 2026-11-07. The source brief is the Notion page "Personal vidIQ Alternat
 - **Own-video history:** every own-channel tool saves the videos it reads (without tracking them), so title and thumbnail versions are recorded. `refresh_tracked` also checks each connected channel's latest 50 uploads (about 2 units per channel) and runs thumbnail checks on them; expired sign-ins are skipped with a note. A tracked video on a connected channel that the public API stops returning (private) is never untracked.
 - **Calculated numbers** (period AVD, net subscribers, % changes, traffic shares, weighted % viewed) are `CalculatedMetric`, unavailable with a reason when the divisor is zero.
 
-## Out of scope: ChatGPT and remote access
+## Out of scope: remote access
 
-There's no ChatGPT milestone. For reference only, from OpenAI's Apps SDK auth docs (checked 2026-11-07): ChatGPT would need a public HTTPS tunnel and OAuth 2.1, and it can't send API keys. Because the tool is local-only, the brief's items on remote exposure (remote auth and secure remote deployment in Milestone 4) don't apply.
+The server is never exposed online, so ChatGPT on the web can't reach it: that needs a remote server. The ChatGPT desktop app and Codex can start local stdio servers, so they don't need one. The brief's items on remote exposure (remote auth and secure remote deployment in Milestone 4) don't apply.
 
 ## Still open (none block Milestone 0)
 
 - Whether to add a launchd schedule once on-demand collection has been tried.
 - Which channels to track first.
-- Whether to update the Notion brief to match this file. Ask before editing.

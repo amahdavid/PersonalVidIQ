@@ -1,10 +1,30 @@
 # PersonalVidIQ
 
-A private, local-only YouTube research tool that Claude (Desktop or Code) uses through a local
-stdio MCP server. Public YouTube Data API data, PostgreSQL on this Mac, $0/month.
+An MCP server for researching YouTube channels and videos from an AI assistant such as Claude or
+ChatGPT. It finds videos that beat a channel's usual numbers, compares channels, and reads analytics
+for channels you own.
 
-Scope and every settled decision: [DECISIONS.md](DECISIONS.md). The original brief is in Notion
-("Personal vidIQ Alternative — Implementation Brief"); where they differ, DECISIONS.md wins.
+I run two YouTube channels and wanted research data I could trust without paying for a subscription.
+It runs entirely on my Mac and costs $0 a month.
+
+**Stack:** C#, .NET 10, PostgreSQL, EF Core, MCP C# SDK, xUnit
+
+## How it's designed
+
+- **Layered:** the 31 MCP tools are thin wrappers. The logic sits in services that can be tested
+  without YouTube or a database.
+- **Honest numbers:** calculated metrics are labelled as not coming from YouTube. If there isn't
+  enough data, the tool says so.
+- **Quota-aware:** YouTube limits API use per day. Calls are counted in PostgreSQL, searches are
+  cached for 24 hours, and calls that would go over the limit are refused.
+- **Private sign-in:** Google sign-in uses OAuth with PKCE. Tokens are kept in the macOS Keychain,
+  and own-channel analytics are never stored.
+- **Tested:** 490+ unit and integration tests, including runs against a real PostgreSQL database.
+
+It works over local stdio, so any MCP client that can start a local server can use it. I use it with
+Claude. Design decisions are in [DECISIONS.md](DECISIONS.md).
+
+Not affiliated with vidIQ or YouTube.
 
 ## Layout
 
@@ -59,7 +79,7 @@ Integration tests use the `personalvidiq_test` database (override with `PERSONAL
 The live YouTube test runs only when `PERSONALVIDIQ_YOUTUBE_API_KEY` is set; it costs about 3 quota units.
 The live media test (real yt-dlp and ffmpeg against a public video) runs only when `PERSONALVIDIQ_LIVE_MEDIA=1`.
 
-## Connect Claude
+## Connect an MCP client
 
 Publish a stable copy so Claude doesn't run from the build folder:
 
@@ -88,7 +108,10 @@ claude mcp add --scope user personalvidiq -- /opt/homebrew/bin/dotnet ~/.local/s
 
 Or run `scripts/connect-claude-desktop.sh` from Terminal.app with Desktop quit; it does this for you.
 
-Then start a new Claude session and ask it to "run get_status on personalvidiq".
+**ChatGPT desktop app** (not tested yet): open Settings → MCP servers → Add server, choose STDIO, and enter the same
+command and arguments. Codex shares that setup.
+
+Then start a new session and ask it to "run get_status on personalvidiq".
 
 ### Tools
 
