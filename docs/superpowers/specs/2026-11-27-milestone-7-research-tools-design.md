@@ -40,7 +40,7 @@ Six new MCP tools:
 
 ## Constraints
 
-- All the rules in `CLAUDE.md` still hold, with one change the user decided on 2026-11-27: **transcripts and video frames may use yt-dlp**, which reads YouTube's player data rather than the official API. In the user's words: "vidiq does it with no issue so all good, add them in". Every other feature stays on the official API, and the "no scraping" rule in `CLAUDE.md` is reworded to name this single exception. Record it as decision #12 in `DECISIONS.md`.
+- All the rules in `CLAUDE.md` still hold, with one change the user decided on 2026-11-27: **transcripts and video frames may use yt-dlp**, which reads YouTube's player data rather than the official API. Every other feature stays on the official API, and the "no scraping" rule in `CLAUDE.md` is reworded to name this single exception. Record it as decision #12 in `DECISIONS.md`.
 - yt-dlp 2026.10.21 and ffmpeg are already installed with Homebrew at `/opt/homebrew/bin`. Nothing new is installed.
 - Claude Desktop launches the server with a minimal `PATH`, so the binaries must be found by configured absolute path, not by relying on `PATH`.
 - Layers stay as they are: tool classes thin, logic in Application services, process and HTTP work in Infrastructure, pure functions unit-tested.
@@ -133,7 +133,7 @@ The other four tools each had one sensible approach on the official API, so no a
 
 ### Docs and config
 
-- `DECISIONS.md`: decision #12 (yt-dlp exception, user's words) and a "Milestone 7 notes" section covering the calls above.
+- `DECISIONS.md`: decision #12 (yt-dlp exception) and a "Milestone 7 notes" section covering the calls above.
 - `CLAUDE.md`: reword the "no scraping" rule to state the exception; add the six tools to the tool list; add Milestone 7 to Status; add yt-dlp/ffmpeg to Environment.
 - `README.md`: `brew install yt-dlp ffmpeg` in setup, and "if transcripts stop working, run `brew upgrade yt-dlp`".
 - `appsettings.json`: `Media`, `Earnings`, `Comments` sections and the two new quota costs.

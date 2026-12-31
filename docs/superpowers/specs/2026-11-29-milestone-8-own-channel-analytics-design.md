@@ -199,7 +199,7 @@ The first channel connected becomes the default. `personalvidiq auth --default @
   - hook and drop-off calculation;
   - traffic grouping;
   - first-7-day windows;
-  - **No tests or fixtures for Studio export files** (the user's decision, 2026-11-29: "they can always change"). There are no ZIP or CSV fixtures. The importer instead fails loudly with the headers it saw, so a format change shows up on first use and gets fixed then. Code that doesn't depend on the export layout is still tested: storing an import, keeping the latest per video, and same-range CTR ranking in `compare_my_videos`;
+  - **No tests or fixtures for Studio export files** (2026-11-29), because the format can change. There are no ZIP or CSV fixtures. The importer instead fails loudly with the headers it saw, so a format change shows up on first use and gets fixed then. Code that doesn't depend on the export layout is still tested: storing an import, keeping the latest per video, and same-range CTR ranking in `compare_my_videos`;
   - every service with fakes.
 - **Loopback listener:** a test that starts it, sends a fake redirect with the right and the wrong `state`, and checks the result. It runs on 127.0.0.1 only.
 - **Integration:** migrations for `connected_channels` and `studio_imports`; the stdio server lists 31 tools; a tool called without a sign-in returns "Sign-in needed".
